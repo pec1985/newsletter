@@ -73,9 +73,9 @@ export function directEmailContent(
 		html += '</' + node.name + '>';
 		if (href) {
 			const label = text.slice(labelStart);
-			text =
-				text.slice(0, labelStart) +
-				(label && !URL.canParse(label) ? label + ' (' + href + ')' : href);
+			const labelUrl = URL.parse(label);
+			const isHttpUrl = labelUrl && ['http:', 'https:'].includes(labelUrl.protocol);
+			text = text.slice(0, labelStart) + (label && !isHttpUrl ? label + ' (' + href + ')' : href);
 		}
 		if (['p', 'li'].includes(node.name)) text += '\n';
 	}

@@ -47,3 +47,16 @@ test('preserves safe editor formatting and tracks labeled and pasted links', () 
 	);
 	expect(content.Body.Text.Data).not.toContain('example.org');
 });
+
+test('preserves a colon-containing link label in the plain-text email', () => {
+	const { content } = directEmailContent(
+		'Pricing',
+		'<a href="https://example.org/pricing">Pricing:2026</a>',
+		new URL('https://newsletter.example'),
+		'token',
+		'html'
+	);
+	expect(content.Body.Text.Data).toBe(
+		'Pricing:2026 (https://newsletter.example/track/direct/token/1)'
+	);
+});
