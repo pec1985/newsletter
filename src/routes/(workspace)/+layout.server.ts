@@ -25,7 +25,8 @@ export const load: LayoutServerLoad = async ({ locals, url, params }) => {
 				count(*) filter(where status in ('queued','processing'))::int as pending,
 				count(*) filter(where status='failed')::int as failed,
 				count(*) filter(where status='suppressed')::int as suppressed,
-				count(*) filter(where first_opened_at is not null)::int as opened
+				count(*) filter(where first_opened_at is not null)::int as opened,
+				count(unsubscribed_at)::int as unsubscribed
 				from deliveries group by campaign_id,locale order by campaign_id,locale`,
 			settings(),
 			sql`select id,campaign_id,document_id,task,locale,model,status,input_tokens,cached_input_tokens,output_tokens,rates,cost_usd,pricing_status,created_at from ai_usage order by created_at desc`,

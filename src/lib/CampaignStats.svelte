@@ -9,6 +9,23 @@
 	const campaign = $derived(data.campaigns.find((c) => c.id === campaignId)!);
 	const languages = $derived(data.deliverySummaries.filter((s) => s.campaign_id === campaignId));
 	const summary = $derived(summarizeDeliveries(languages));
+	const outcomes = $derived([
+		{ label: deliveryStatus('sent'), count: summary.sent, color: '#27776a' },
+		{ label: 'Pending', count: summary.pending, color: '#c58a24' },
+		{ label: 'Failed', count: summary.failed, color: '#bc5058' },
+		{ label: 'Suppressed', count: summary.suppressed, color: '#78849a' }
+	]);
+	const pie = $derived.by(() => {
+		if (!summary.total) return '';
+		let cumulative = 0;
+		return outcomes
+			.map(({ color, count }) => {
+				const start = cumulative;
+				cumulative += count;
+				return `${color} ${(start / summary.total) * 100}% ${(cumulative / summary.total) * 100}%`;
+			})
+			.join(', ');
+	});
 	const versions = $derived(data.versions.filter((v) => v.campaign_id === campaignId));
 	let previewLocale = $state(
 		untrack(
@@ -112,7 +129,7 @@
 
 <section class="campaign-stats" aria-label="Campaign statistics">
 	<div class="stats-tabs" role="group" aria-label="Campaign report views">
-		{#each [{ id: 'overview', label: 'Overview' }, { id: 'recipients', label: 'Recipients' }, { id: 'email', label: 'Email preview' }] as item}
+		{#each [{ id: 'overview', label: 'Overview' }, { id: 'recipients', label: 'Recipients' }, { id: 'email', label: 'Email preview' }] as item (item.id)}
 			<button
 				class:active={tab === item.id}
 				aria-pressed={tab === item.id}
@@ -152,7 +169,32 @@
 					{number(summary.failed)} failed · {number(summary.suppressed)} suppressed
 				</small>
 			</div>
+			<div>
+				<span>Unsubscribed</span><strong>{number(summary.unsubscribed)}</strong>
+				<button class="text-button" onclick={() => inspectStatus('unsubscribed')}>
+					View unsubscribers
+				</button>
+			</div>
 		</div>
+		<section class="report-card outcomes">
+			<div class="section-heading"><h2>Delivery outcomes</h2></div>
+			{#if summary.total}
+				<div class="chart-body">
+					<div class="pie" aria-hidden="true" style:background={`conic-gradient(${pie})`}></div>
+					<ul aria-label="Delivery outcomes by recipient count">
+						{#each outcomes as outcome (outcome.label)}
+							<li>
+								<i aria-hidden="true" style:background={outcome.color}></i><span>
+									{outcome.label}
+								</span><strong>{number(outcome.count)}</strong>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{:else}
+				<p class="chart-body">No delivery records yet.</p>
+			{/if}
+		</section>
 		{#if summary.pending > 0}<div class="progress-strip" role="status">
 				<div>
 					<strong>
@@ -234,9 +276,11 @@
 							{campaign.mode === 'local' ? 'Simulated' : 'Accepted by SES'}
 						</option><option value="queued">Queued</option><option value="processing">
 							Processing
-						</option><option value="opened">Opened</option><option value="failed">
-							Failed
-						</option><option value="suppressed">Suppressed</option>
+						</option><option value="opened">Opened</option><option value="unsubscribed">
+							Unsubscribed
+						</option><option value="failed"> Failed </option><option value="suppressed">
+							Suppressed
+						</option>
 					</select><Icon name="down" size={14} />
 				</span>
 				<span class="select-control">
@@ -245,7 +289,7 @@
 						bind:value={locale}
 						onchange={applyFilters}
 					>
-						<option value="">All languages</option>{#each languages as row}<option
+						<option value="">All languages</option>{#each languages as row (row.locale)}<option
 								value={row.locale}
 							>
 								{language(row.locale)}
@@ -313,7 +357,9 @@
 				<h2>Campaign email</h2>
 				<span class="select-control">
 					<select aria-label="Preview language" bind:value={previewLocale}>
-						{#each versions as row}<option value={row.locale}>{language(row.locale)}</option>{/each}
+						{#each versions as row (row.locale)}<option value={row.locale}>
+								{language(row.locale)}
+							</option>{/each}
 					</select><Icon name="down" size={14} />
 				</span>
 			</div>
@@ -360,7 +406,7 @@
 	}
 	.summary-grid {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: 10px;
@@ -384,6 +430,37 @@
 		font-size: 30px;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
+	}
+	.outcomes {
+		margin-bottom: 24px;
+	}
+	.chart-body {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 24px;
+		padding: 0 24px 24px;
+	}
+	.pie {
+		width: 140px;
+		aspect-ratio: 1;
+		border-radius: 50%;
+	}
+	.chart-body ul {
+		display: grid;
+		gap: 8px;
+	}
+	.chart-body li {
+		display: grid;
+		grid-template-columns: 12px 1fr auto;
+		align-items: center;
+		gap: 10px;
+		font-size: 13px;
+	}
+	.chart-body i {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
 	}
 	.progress-strip {
 		padding: 0 0 24px;

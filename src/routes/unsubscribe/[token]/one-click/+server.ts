@@ -1,4 +1,4 @@
-import { unsubscribeContact, recordUnsubscribe } from '#lib/server/unsubscribe-contact.js';
+import { recordUnsubscribe } from '#lib/server/unsubscribe-contact.js';
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
@@ -8,7 +8,6 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	const form = await request.formData().catch(() => error(400));
 	const values = form.getAll('List-Unsubscribe');
 	if (values.length !== 1 || values[0] !== 'One-Click') error(400);
-	const contact = await unsubscribeContact(params.token);
-	await recordUnsubscribe(contact.id, contact.email, 'other');
+	await recordUnsubscribe(params.token, 'other');
 	return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 };
