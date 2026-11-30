@@ -1,4 +1,4 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import { sql } from '#lib/server/db.js';
 import { directEmailContent } from '#lib/server/direct-email-content.js';
@@ -7,9 +7,18 @@ import { sendEmail } from '#lib/server/send-email.js';
 import { settings } from '#lib/server/settings.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+const historyPageSize = 25;
+
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.user) redirect(303, '/login?next=/direct-emails');
-	const messages = await sql<
+	const before = url.searchParams.get('before');
+	if (before !== null && !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(before))
+		error(400, 'Invalid email history cursor.');
+	// Resolve the cursor in Postgres to retain the full timestamp precision.
+	const boundary = before
+		? sql`where (created_at, id) < (select created_at, id from direct_emails where id = ${before})`
+		: sql``;
+	const rows = await sql<
 		{
 			id: string;
 			recipient: string;
@@ -19,8 +28,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 			first_opened_at: Date | null;
 			click_count: number;
 		}[]
-	>`select id,recipient,subject,status,created_at,first_opened_at,click_count from direct_emails order by created_at desc`;
-	return { submissionId: randomUUID(), messages: [...messages] };
+	>`select id,recipient,subject,status,created_at,first_opened_at,click_count from direct_emails
+		${boundary} order by created_at desc, id desc limit ${historyPageSize + 1}`;
+	const messages = rows.slice(0, historyPageSize);
+	return {
+		submissionId: randomUUID(),
+		messages,
+		before,
+		nextCursor: rows.length > historyPageSize ? messages[historyPageSize - 1].id : null
+	};
 };
 
 export const actions = {

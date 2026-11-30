@@ -49,7 +49,11 @@
 		<section class="card" id="history">
 			<header class="card-heading">
 				<h2>Email history</h2>
-				<a class="secondary" data-sveltekit-reload href="/direct-emails#history">
+				<a
+					class="secondary"
+					data-sveltekit-reload
+					href={data.before ? `?before=${data.before}#history` : '/direct-emails#history'}
+				>
 					Refresh activity
 				</a>
 			</header>
@@ -81,8 +85,18 @@
 					</table>
 				</div>
 			{:else}<p class="empty-history">
-					Your sent emails and tracking activity will appear here.
+					{data.before
+						? 'No older emails on this page.'
+						: 'Your sent emails and tracking activity will appear here.'}
 				</p>{/if}
+			{#if data.before || data.nextCursor}
+				<nav class="card-heading" aria-label="Email history pages">
+					{#if data.before}<a class="secondary" href="/direct-emails#history">Newest emails</a>{/if}
+					{#if data.nextCursor}<a class="secondary" href={`?before=${data.nextCursor}#history`}>
+							Older emails
+						</a>{/if}
+				</nav>
+			{/if}
 		</section>
 	</div>
 </AppShell>
