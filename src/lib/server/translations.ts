@@ -1,17 +1,11 @@
 import { error } from '@sveltejs/kit';
 import { sql } from './db';
 import { generateWithConfig } from './ai';
+import { appendSignature } from './email-signature';
 import { settings } from './settings';
 
 export function signedBody(body: string, locale: string, config: Record<string, string>) {
-	return (
-		body +
-		'\n\n' +
-		(locale.startsWith('es') && config.signatureEs
-			? config.signatureEs
-			: config.signature || ''
-		).replaceAll('\\n', '\n')
-	);
+	return appendSignature(body, (locale.startsWith('es') && config.signatureEs) || config.signature);
 }
 
 // A persisted claim prevents duplicate AI calls from concurrent review tabs.

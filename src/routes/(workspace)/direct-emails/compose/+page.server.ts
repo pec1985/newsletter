@@ -3,6 +3,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import { sql } from '#lib/server/db.js';
 import { directEmailContent, hasDirectEmailText } from '#lib/server/direct-email-content.js';
+import { appendSignature } from '#lib/server/email-signature.js';
 import { token } from '#lib/server/security.js';
 import { sendEmail } from '#lib/server/send-email.js';
 import { settings } from '#lib/server/settings.js';
@@ -49,16 +50,16 @@ export const actions = {
 		if (origin?.protocol !== 'https:')
 			return invalid('Set APP_ORIGIN to the public HTTPS address before sending tracked emails.');
 		const trackingToken = token();
-		const { links, content } = directEmailContent(
+		const { links, content, previewHtml } = directEmailContent(
 			subject,
-			body,
+			appendSignature(body, config.signature),
 			origin,
 			trackingToken,
 			'markdown',
 			emailMaxWidth(config.emailMaxWidth)
 		);
-		const [claimed] = await sql`insert into direct_emails (id,token,recipient,subject,links)
-			values (${id},${trackingToken},${recipient},${subject},${links}) on conflict (id) do nothing returning id`;
+		const [claimed] = await sql`insert into direct_emails (id,token,recipient,subject,links,body_html)
+			values (${id},${trackingToken},${recipient},${subject},${links},${previewHtml}) on conflict (id) do nothing returning id`;
 		if (claimed) {
 			try {
 				await sendEmail(config, recipient, content);

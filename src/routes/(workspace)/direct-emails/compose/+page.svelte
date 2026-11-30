@@ -7,9 +7,9 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-	let recipient = $state('');
-	let subject = $state('');
-	let body = $state('');
+	let recipient = $derived(form?.recipient || '');
+	let subject = $derived(form?.subject || '');
+	let body = $derived(form?.body || '');
 	let pending = $state(false);
 	let uploadError = $state('');
 	let messages = $state<{ role: string; content: string; sources?: KnowledgeSource[] }[]>([
@@ -19,12 +19,6 @@
 				'What would you like this email to say? Tell me who it is for, what you want to share, and which language to use.'
 		}
 	]);
-	$effect(() => {
-		if (!form) return;
-		recipient = form.recipient || '';
-		subject = form.subject || '';
-		body = form.body || '';
-	});
 
 	async function upload(file: File) {
 		const formData = new FormData();
@@ -94,6 +88,7 @@
 			bind:subject
 			bind:body
 			senderEmail={data.config.senderEmail}
+			signature={data.config.signature}
 			fontSize={data.config.emailFontSize}
 			maxWidth={data.config.emailMaxWidth}
 			onUpload={upload}
