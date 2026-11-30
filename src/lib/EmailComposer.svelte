@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { emailFontSize, emailMaxWidth } from '#lib/email-layout.js';
+	import { appendSignature } from '#lib/email-signature.js';
 	import { renderEmail } from '#lib/email.js';
 	import Icon from '#lib/Icon.svelte';
 
@@ -154,8 +155,7 @@
 				class="email-preview-content"
 				style:max-width={previewWidth ? `${previewWidth}px` : undefined}
 			>
-				{@html renderEmail(body, undefined, previewWidth)}
-				{#if signature}<div class="signature">{signature.replaceAll('\\n', '\n')}</div>{/if}
+				{@html renderEmail(appendSignature(body, signature), undefined, previewWidth)}
 				{#if showCampaignFooter}
 					<a
 						class="unsubscribe-preview"

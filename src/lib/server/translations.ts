@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { sql } from './db';
 import { generateWithConfig } from './ai';
-import { appendSignature } from './email-signature';
+import { appendSignature } from '../email-signature';
 import { settings } from './settings';
 
 export function signedBody(body: string, locale: string, config: Record<string, string>) {

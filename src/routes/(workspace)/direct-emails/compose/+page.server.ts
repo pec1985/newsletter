@@ -3,7 +3,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import { sql } from '#lib/server/db.js';
 import { directEmailContent, hasDirectEmailText } from '#lib/server/direct-email-content.js';
-import { appendSignature } from '#lib/server/email-signature.js';
+import { appendSignature } from '#lib/email-signature.js';
 import { token } from '#lib/server/security.js';
 import { sendEmail } from '#lib/server/send-email.js';
 import { settings } from '#lib/server/settings.js';

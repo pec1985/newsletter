@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { appendSignature } from '../src/lib/server/email-signature';
+import { appendSignature } from '../src/lib/email-signature';
 import { directEmailContent } from '../src/lib/server/direct-email-content';
 
 test('tracks web links in both message formats and keeps direct mail free of list headers', () => {
