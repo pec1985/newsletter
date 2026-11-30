@@ -6,7 +6,10 @@ export async function GET({ params }: import('./$types').RequestEvent) {
 	if (!media) error(404);
 	let bytes = media.data;
 	if (media.remote_url) {
-		const response = await fetch(media.remote_url, { signal: AbortSignal.timeout(15000) });
+		const url = new URL(media.remote_url);
+		// Twice the 560px email image width, with a height cap for tall uploads.
+		url.searchParams.set('tr', 'w-1120,h-2240,c-at_max,f-orig');
+		const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
 		if (!response.ok) error(502, 'Image unavailable');
 		bytes = Buffer.from(await response.arrayBuffer());
 	}
