@@ -22,7 +22,7 @@
 		"worker": "bun scripts/worker.ts",
 		"test": "bun test",
 		"knowledge:worker": "bun scripts/knowledge-worker.ts",
-		"db:migrate": "bun scripts/migrate-ai-usage.ts && bun scripts/migrate-knowledge.ts && bun scripts/migrate-translation-approvals.ts && bun scripts/migrate-campaign-schedule.ts && bun scripts/migrate-api-keys.ts && bun scripts/migrate-unsubscribe-reasons.ts && bun scripts/migrate-email-locales.ts && bun scripts/migrate-audiences.ts",
+		"db:migrate": "bun scripts/migrate-ai-usage.ts && bun scripts/migrate-knowledge.ts && bun scripts/migrate-translation-approvals.ts && bun scripts/migrate-campaign-schedule.ts && bun scripts/migrate-api-keys.ts && bun scripts/migrate-unsubscribe-reasons.ts && bun scripts/migrate-email-locales.ts && bun scripts/migrate-audiences.ts && bun scripts/migrate-direct-emails.ts",
 		"start": "node build",
 		"db:init": "bun scripts/setup.ts --production"
 	},
@@ -57,6 +57,7 @@
 	"dependencies": {
 		"@aws-sdk/client-sesv2": "^3.1176.0",
 		"dotenv": "^18.0.10",
+		"linkify-it": "^6.1.0",
 		"marked": "^18.2.1",
 		"postgres": "^4.1.1",
 		"sanitize-html": "^2.18.2"

@@ -1,0 +1,11 @@
+import { sql } from './db';
+
+export async function migrateDirectEmails() {
+	await sql`create table if not exists direct_emails (
+		id uuid primary key, token text not null unique, recipient text not null,
+		subject text not null, links text[] not null,
+		status text not null default 'sending', created_at timestamptz not null default now(),
+		first_opened_at timestamptz, click_count integer not null default 0
+	)`;
+	await sql`create index if not exists direct_emails_history_idx on direct_emails (created_at desc, id desc)`;
+}
