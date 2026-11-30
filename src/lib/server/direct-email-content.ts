@@ -83,11 +83,8 @@ export function directEmailContent(
 		if (node.type !== 'tag') return;
 		if (node.name === 'img') {
 			const image = URL.parse(node.attribs.src || '');
-			if (image && ['http:', 'https:'].includes(image.protocol)) {
-				html +=
-					format === 'markdown'
-						? DomUtils.getOuterHTML(node)
-						: `<img src="${escapeHtml(image.href)}" alt="${escapeHtml(node.attribs.alt || '')}">`;
+			if (format === 'markdown' && image && ['http:', 'https:'].includes(image.protocol)) {
+				html += DomUtils.getOuterHTML(node);
 				if (node.attribs.alt) text += '[Image: ' + node.attribs.alt + ']';
 			}
 			return;
