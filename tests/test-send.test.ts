@@ -47,10 +47,9 @@ test('custom font size styles the HTML body and default leaves it unset', () => 
 	const original = newsletterContent(message).Body;
 	expect(original.Html.Data).not.toContain('font-size');
 	expect(newsletterContent(message, undefined, '').Body).toEqual(original);
-	expect(newsletterContent(message, undefined, '18').Body).toEqual({
-		Html: { ...original.Html, Data: `<div style="font-size: 18px">${original.Html.Data}</div>` },
-		Text: original.Text
-	});
+	const custom = newsletterContent(message, undefined, '16').Body;
+	expect(custom.Html.Data).toContain('<div style="font-size: 16px"><p>');
+	expect(custom.Text).toEqual(original.Text);
 });
 
 test('selected widths center the complete HTML email and fit smaller screens', () => {
@@ -60,15 +59,17 @@ test('selected widths center the complete HTML email and fit smaller screens', (
 	for (const width of ['480', '600', '720']) {
 		const content = newsletterContent(withImage, delivery, '18', width);
 		const html = content.Body.Html.Data;
-		expect(html).toStartWith(`<table role="presentation" align="center" width="${width}"`);
-		expect(html).toContain('max-width: 100%');
+		expect(html).toContain('<table role="presentation" align="center" width="100%"');
+		expect(html).toContain(`width: 100%; max-width: ${width}px`);
+		expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1">');
 		expect(html).toContain(`width="${Math.min(Number(width), 560)}"`);
 		expect(html).toContain('<td><div style="font-size: 18px">');
 		expect(html).toContain('/unsubscribe/abc');
-		expect(html).toEndWith('</div></td></tr></table>');
+		expect(html).toContain('</div></td></tr></table>');
 		expect(content.Body.Text).toEqual(original.Body.Text);
 	}
 	expect(original.Body.Html.Data).not.toContain('<table');
+	expect(original.Body.Html.Data).toContain('width:100%;max-width:560px;height:auto');
 	for (const unset of ['', 'invalid']) {
 		expect(newsletterContent(withImage, delivery, '18', unset)).toEqual(original);
 	}

@@ -30,8 +30,10 @@ export function newsletterContent(
 	const size = emailFontSize(fontSize);
 	if (size) html = `<div style="font-size: ${size}">${html}</div>`;
 	if (width) {
-		html = `<table role="presentation" align="center" width="${width}" cellpadding="0" cellspacing="0" border="0" style="width: ${width}px; max-width: 100%; margin: 0 auto; table-layout: fixed;"><tr><td>${html}</td></tr></table>`;
+		// Classic Outlook needs a fixed-width wrapper to honor the desktop cap.
+		html = `<!--[if mso]><table role="presentation" align="center" width="${width}" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: ${width}px; margin: 0 auto; table-layout: fixed;"><tr><td>${html}</td></tr></table><!--[if mso]></td></tr></table><![endif]-->`;
 	}
+	html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="overflow-wrap: anywhere;">${html}</body></html>`;
 	return {
 		Headers: headers,
 		Subject: { Data: personalizeEmail(message.subject, message.name), Charset: 'UTF-8' },

@@ -5,6 +5,7 @@ export function personalizeEmail(text: string, name: string) {
 }
 
 export function renderEmail(body: string, name?: string, maxWidth?: number) {
+	const imageWidth = Math.min(560, maxWidth ?? 560);
 	return sanitizeHtml(marked.parse(body, { async: false, breaks: true }) as string, {
 		textFilter: name === undefined ? undefined : (text) => personalizeEmail(text, escapeHtml(name)),
 		allowedTags: [
@@ -25,7 +26,7 @@ export function renderEmail(body: string, name?: string, maxWidth?: number) {
 		],
 		allowedAttributes: {
 			a: ['href', 'title'],
-			img: ['src', 'alt', 'width', ...(maxWidth ? ['style'] : [])]
+			img: ['src', 'alt', 'width', 'style']
 		},
 		allowedSchemes: ['https', 'http', 'mailto'],
 		allowProtocolRelative: false,
@@ -34,8 +35,8 @@ export function renderEmail(body: string, name?: string, maxWidth?: number) {
 				tagName,
 				attribs: {
 					...attribs,
-					width: String(Math.min(560, maxWidth ?? 560)),
-					...(maxWidth ? { style: 'max-width: 100%; height: auto;' } : {})
+					width: String(imageWidth),
+					style: `width: 100%; max-width: ${imageWidth}px; height: auto;`
 				}
 			})
 		}
