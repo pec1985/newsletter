@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { sql } from '../src/lib/server/db';
-const origin = 'http://127.0.0.1:5173';
+const origin = process.env.TEST_ORIGIN || 'http://127.0.0.1:5173';
 let id = '';
 let cookie = '';
+let contactId = '';
+let otherCampaignId = '';
 try {
 	const login = await fetch(origin + '/login', {
 		method: 'POST',
@@ -64,11 +66,47 @@ try {
 		(await fetch(endpoint + '?status=invalid', { headers: { Cookie: cookie } })).status,
 		400
 	);
+	const [other] = await sql`insert into campaigns(title) values ('Other campaign') returning id`;
+	otherCampaignId = other.id;
+	const [contact] =
+		await sql`insert into contacts(name,email) values ('Opt-out recipient',${id + '@example.invalid'}) returning id`;
+	contactId = contact.id;
+	const token = () => crypto.randomUUID().replaceAll('-', '').repeat(2);
+	const firstToken = token();
+	const otherToken = token();
+	await sql`update deliveries set token=${firstToken}, contact_id=${contactId}, email=${id + '@example.invalid'}
+		where campaign_id=${id} and email='loadtest-1@example.invalid'`;
+	await sql`insert into deliveries(campaign_id,contact_id,email,name,locale,subject,body,token)
+		values (${otherCampaignId},${contactId},${id + '@example.invalid'},'Opt-out recipient','en','','',${otherToken})`;
+	async function submit(path: string, fields: Record<string, string>) {
+		const response = await fetch(origin + '/unsubscribe/' + path, {
+			method: 'POST',
+			headers: { Origin: origin },
+			body: new URLSearchParams(fields)
+		});
+		assert.ok(response.ok, `Unsubscribe request returned ${response.status}`);
+	}
+	await submit(firstToken + '?/unsubscribe', { reason: 'frequency' });
+	await submit(otherToken + '/one-click', { 'List-Unsubscribe': 'One-Click' });
+	const optedOut = await get('?status=unsubscribed');
+	assert.equal(optedOut.total, 1);
+	assert.equal(optedOut.rows[0].email, id + '@example.invalid');
+	const otherEndpoint =
+		origin + '/api/campaigns/' + otherCampaignId + '/deliveries?status=unsubscribed';
+	const otherCount = async () =>
+		(await (await fetch(otherEndpoint, { headers: { Cookie: cookie } })).json()).total;
+	assert.equal(await otherCount(), 0);
+	await submit(firstToken + '?/resubscribe', {});
+	assert.equal((await get('?status=unsubscribed')).total, 1);
+	await submit(otherToken + '/one-click', { 'List-Unsubscribe': 'One-Click' });
+	assert.equal(await otherCount(), 1);
 	const page = await fetch(`${origin}/campaigns/${id}`, { headers: { Cookie: cookie } });
 	assert.equal(page.status, 200);
 	const html = await page.text();
 	assert.ok(html.includes('20,001'));
 	assert.ok(html.includes('Delivery by language'));
+	assert.ok(html.includes('Delivery outcomes'));
+	assert.ok(html.includes('View unsubscribers'));
 	assert.ok(!html.includes('loadtest-'));
 	assert.ok(!html.includes('Payload must not include delivery bodies.'));
 	assert.ok(html.length < 500000, `Overview payload too large: ${html.length}`);
@@ -80,6 +118,11 @@ try {
 		await sql`delete from deliveries where campaign_id=${id}`;
 		await sql`delete from campaigns where id=${id}`;
 	}
+	if (otherCampaignId) {
+		await sql`delete from deliveries where campaign_id=${otherCampaignId}`;
+		await sql`delete from campaigns where id=${otherCampaignId}`;
+	}
+	if (contactId) await sql`delete from contacts where id=${contactId}`;
 	if (cookie)
 		await fetch(origin + '/logout', {
 			method: 'POST',

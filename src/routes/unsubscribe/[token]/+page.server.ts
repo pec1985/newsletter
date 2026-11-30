@@ -21,11 +21,10 @@ export const load: PageServerLoad = async ({ params, setHeaders, locals }) => {
 };
 export const actions: Actions = {
 	unsubscribe: async ({ params, request }) => {
-		const c = await unsubscribeContact(params.token);
 		const reason = (await request.formData()).get('reason');
 		if (typeof reason !== 'string' || !Object.hasOwn(reasons, reason))
 			return fail(400, { invalid: true });
-		await recordUnsubscribe(c.id, c.email, reason);
+		await recordUnsubscribe(params.token, reason);
 	},
 	resubscribe: async ({ params }) => {
 		const c = await unsubscribeContact(params.token);
