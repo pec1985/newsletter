@@ -1,3 +1,4 @@
+import { emailMaxWidth } from '#lib/email-layout.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import { sql } from '#lib/server/db.js';
@@ -48,7 +49,14 @@ export const actions = {
 		if (origin?.protocol !== 'https:')
 			return invalid('Set APP_ORIGIN to the public HTTPS address before sending tracked emails.');
 		const trackingToken = token();
-		const { links, content } = directEmailContent(subject, body, origin, trackingToken, 'markdown');
+		const { links, content } = directEmailContent(
+			subject,
+			body,
+			origin,
+			trackingToken,
+			'markdown',
+			emailMaxWidth(config.emailMaxWidth)
+		);
 		const [claimed] = await sql`insert into direct_emails (id,token,recipient,subject,links)
 			values (${id},${trackingToken},${recipient},${subject},${links}) on conflict (id) do nothing returning id`;
 		if (claimed) {

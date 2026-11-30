@@ -47,7 +47,14 @@
 			const response = await fetch('/api/direct-email-draft', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ subject, body, messages: conversation })
+				body: JSON.stringify({
+					subject,
+					body,
+					messages: conversation
+						.slice(1)
+						.slice(-39)
+						.map(({ role, content }) => ({ role, content }))
+				})
 			});
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.message || 'Could not draft this email.');

@@ -1,8 +1,7 @@
 import { LinkifyIt } from 'linkify-it';
 import { parseDocument, DomUtils } from 'htmlparser2';
 import sanitizeHtml from 'sanitize-html';
-import { escapeHtml } from '../email';
-import { renderEmail } from '../email';
+import { escapeHtml, renderEmail } from '../email';
 
 const linkify = new LinkifyIt({ fuzzyEmail: false, fuzzyLink: false });
 export function cleanDirectEmail(html: string) {
@@ -48,7 +47,8 @@ export function directEmailContent(
 	body: string,
 	origin: URL,
 	token: string,
-	format: 'text' | 'html' | 'markdown' = 'text'
+	format: 'text' | 'html' | 'markdown' = 'text',
+	maxWidth?: number
 ) {
 	const base = origin.origin + '/track/direct/' + token;
 	const links: string[] = [];
@@ -57,7 +57,7 @@ export function directEmailContent(
 	}
 	const source =
 		format === 'markdown'
-			? cleanDirectEmail(renderEmail(body))
+			? cleanDirectEmail(renderEmail(body, undefined, maxWidth))
 			: format === 'html'
 				? cleanDirectEmail(body)
 				: escapeHtml(body).replace(/\r?\n/g, '<br>');
@@ -85,11 +85,9 @@ export function directEmailContent(
 			const image = URL.parse(node.attribs.src || '');
 			if (image && ['http:', 'https:'].includes(image.protocol)) {
 				html +=
-					'<img src="' +
-					escapeHtml(image.href) +
-					'" alt="' +
-					escapeHtml(node.attribs.alt || '') +
-					'">';
+					format === 'markdown'
+						? DomUtils.getOuterHTML(node)
+						: `<img src="${escapeHtml(image.href)}" alt="${escapeHtml(node.attribs.alt || '')}">`;
 				if (node.attribs.alt) text += '[Image: ' + node.attribs.alt + ']';
 			}
 			return;
