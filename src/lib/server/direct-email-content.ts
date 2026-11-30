@@ -1,30 +1,94 @@
 import { LinkifyIt } from 'linkify-it';
+import { parseDocument, DomUtils } from 'htmlparser2';
+import sanitizeHtml from 'sanitize-html';
 import { escapeHtml } from '../email';
 
 const linkify = new LinkifyIt({ fuzzyEmail: false, fuzzyLink: false });
+export function cleanDirectEmail(html: string) {
+	return sanitizeHtml(html, {
+		allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'ul', 'ol', 'li', 'a'],
+		allowedAttributes: { a: ['href'] },
+		allowedSchemes: ['http', 'https'],
+		allowProtocolRelative: false,
+		nestingLimit: 40,
+		transformTags: {
+			a: (tagName, attrs) => {
+				const url = URL.parse(attrs.href || '');
+				const attribs: Record<string, string> = {};
+				if (url && ['http:', 'https:'].includes(url.protocol)) attribs.href = url.href;
+				return { tagName, attribs };
+			}
+		}
+	});
+}
 
-export function directEmailContent(subject: string, body: string, origin: URL, token: string) {
+export function hasDirectEmailText(html: string) {
+	return Boolean(DomUtils.textContent(parseDocument(html)).trim());
+}
+
+export function directEmailContent(
+	subject: string,
+	body: string,
+	origin: URL,
+	token: string,
+	format: 'text' | 'html' = 'text'
+) {
 	const base = origin.origin + '/track/direct/' + token;
 	const links: string[] = [];
+	function track(url: string) {
+		return base + '/' + links.push(new URL(url).href);
+	}
+	const source =
+		format === 'html' ? cleanDirectEmail(body) : escapeHtml(body).replace(/\r?\n/g, '<br>');
+	const document = parseDocument(source);
+	type Node = (typeof document.children)[number];
 	let html = '';
 	let text = '';
-	let offset = 0;
-	for (const match of linkify.match(body) || []) {
-		if (!['http:', 'https:'].includes(match.schema) || !URL.canParse(match.url)) continue;
-		const trackingUrl = base + '/' + links.push(new URL(match.url).href);
-		const before = body.slice(offset, match.index);
-		html += escapeHtml(before) + '<a href="' + trackingUrl + '">' + escapeHtml(match.raw) + '</a>';
-		text += before + trackingUrl;
-		offset = match.lastIndex;
+	function render(node: Node, insideLink = false) {
+		if (node.type === 'text') {
+			let offset = 0;
+			for (const match of insideLink ? [] : linkify.match(node.data) || []) {
+				if (!['http:', 'https:'].includes(match.schema) || !URL.canParse(match.url)) continue;
+				const before = node.data.slice(offset, match.index);
+				const tracked = track(match.url);
+				html += escapeHtml(before) + '<a href="' + tracked + '">' + escapeHtml(match.raw) + '</a>';
+				text += before + tracked;
+				offset = match.lastIndex;
+			}
+			html += escapeHtml(node.data.slice(offset));
+			text += node.data.slice(offset);
+			return;
+		}
+		if (node.type !== 'tag') return;
+		if (node.name === 'br') {
+			html += '<br>';
+			text += '\n';
+			return;
+		}
+		const href = node.name === 'a' && node.attribs.href ? track(node.attribs.href) : null;
+		html += href ? '<a href="' + href + '">' : '<' + node.name + '>';
+		if (node.name === 'li') text += '• ';
+		const labelStart = text.length;
+		for (const child of node.children) render(child, insideLink || Boolean(href));
+		html += '</' + node.name + '>';
+		if (href) {
+			const label = text.slice(labelStart);
+			text =
+				text.slice(0, labelStart) +
+				(label && !URL.canParse(label) ? label + ' (' + href + ')' : href);
+		}
+		if (['p', 'li'].includes(node.name)) text += '\n';
 	}
-	html += escapeHtml(body.slice(offset));
-	text += body.slice(offset);
-	html = html.replace(/\r?\n/g, '<br>') + '<img src="' + base + '" width="1" height="1" alt="">';
+	document.children.forEach((node) => render(node));
+	html += '<img src="' + base + '" width="1" height="1" alt="">';
 	return {
 		links,
 		content: {
 			Subject: { Data: subject, Charset: 'UTF-8' },
-			Body: { Html: { Data: html, Charset: 'UTF-8' }, Text: { Data: text, Charset: 'UTF-8' } }
+			Body: {
+				Html: { Data: html, Charset: 'UTF-8' },
+				Text: { Data: text.trimEnd(), Charset: 'UTF-8' }
+			}
 		}
 	};
 }

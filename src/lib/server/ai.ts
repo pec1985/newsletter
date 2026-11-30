@@ -9,7 +9,12 @@ export type Message = {
 	response_items?: Record<string, unknown>[];
 	tool_calls?: { id: string; type: string; function: { name: string; arguments: string } }[];
 };
-type GenerationOptions = { campaignId: string; task: AiTask; locale?: string; timeoutMs?: number };
+type GenerationOptions = {
+	campaignId: string | null;
+	task: AiTask;
+	locale?: string;
+	timeoutMs?: number;
+};
 export async function generate(messages: Message[], options: GenerationOptions) {
 	return generateWithConfig(messages, options, await settings(true));
 }
@@ -66,7 +71,9 @@ export async function requestCompletion(
 		: { model, messages, response_format: { type: 'json_object' }, ...extra };
 	const rates = tokenRates(config, options.task);
 	const [entry] =
-		await sql`insert into ai_usage (campaign_id,campaign_subject,task,locale,model,endpoint,rates)
+		options.campaignId === null
+			? await sql`insert into ai_usage (campaign_subject,task,locale,model,endpoint,rates) values ('Direct email',${options.task},${options.locale ?? null},${model},${endpoint},${sql.json(rates)}) returning id`
+			: await sql`insert into ai_usage (campaign_id,campaign_subject,task,locale,model,endpoint,rates)
  select id,subject,${options.task},${options.locale ?? null},${model},${endpoint},${sql.json(rates)} from campaigns where id=${options.campaignId} returning id`;
 	if (!entry) throw new Error('Campaign not found.');
 	let response: Response;
