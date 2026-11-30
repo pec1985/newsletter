@@ -2,12 +2,29 @@ import { LinkifyIt } from 'linkify-it';
 import { parseDocument, DomUtils } from 'htmlparser2';
 import sanitizeHtml from 'sanitize-html';
 import { escapeHtml } from '../email';
+import { renderEmail } from '../email';
 
 const linkify = new LinkifyIt({ fuzzyEmail: false, fuzzyLink: false });
 export function cleanDirectEmail(html: string) {
 	return sanitizeHtml(html, {
-		allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'ul', 'ol', 'li', 'a'],
-		allowedAttributes: { a: ['href'] },
+		allowedTags: [
+			'p',
+			'br',
+			'strong',
+			'b',
+			'em',
+			'i',
+			'ul',
+			'ol',
+			'li',
+			'a',
+			'h1',
+			'h2',
+			'h3',
+			'hr',
+			'img'
+		],
+		allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'style'] },
 		allowedSchemes: ['http', 'https'],
 		allowProtocolRelative: false,
 		nestingLimit: 40,
@@ -31,7 +48,7 @@ export function directEmailContent(
 	body: string,
 	origin: URL,
 	token: string,
-	format: 'text' | 'html' = 'text'
+	format: 'text' | 'html' | 'markdown' = 'text'
 ) {
 	const base = origin.origin + '/track/direct/' + token;
 	const links: string[] = [];
@@ -39,7 +56,11 @@ export function directEmailContent(
 		return base + '/' + links.push(new URL(url).href);
 	}
 	const source =
-		format === 'html' ? cleanDirectEmail(body) : escapeHtml(body).replace(/\r?\n/g, '<br>');
+		format === 'markdown'
+			? cleanDirectEmail(renderEmail(body))
+			: format === 'html'
+				? cleanDirectEmail(body)
+				: escapeHtml(body).replace(/\r?\n/g, '<br>');
 	const document = parseDocument(source);
 	type Node = (typeof document.children)[number];
 	let html = '';
@@ -60,6 +81,24 @@ export function directEmailContent(
 			return;
 		}
 		if (node.type !== 'tag') return;
+		if (node.name === 'img') {
+			const image = URL.parse(node.attribs.src || '');
+			if (image && ['http:', 'https:'].includes(image.protocol)) {
+				html +=
+					'<img src="' +
+					escapeHtml(image.href) +
+					'" alt="' +
+					escapeHtml(node.attribs.alt || '') +
+					'">';
+				if (node.attribs.alt) text += '[Image: ' + node.attribs.alt + ']';
+			}
+			return;
+		}
+		if (node.name === 'hr') {
+			html += '<hr>';
+			text += '\n';
+			return;
+		}
 		if (node.name === 'br') {
 			html += '<br>';
 			text += '\n';
