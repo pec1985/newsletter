@@ -9,23 +9,38 @@
 	const campaign = $derived(data.campaigns.find((c) => c.id === campaignId)!);
 	const languages = $derived(data.deliverySummaries.filter((s) => s.campaign_id === campaignId));
 	const summary = $derived(summarizeDeliveries(languages));
-	const outcomes = $derived([
-		{ label: deliveryStatus('sent'), count: summary.sent, color: '#27776a' },
-		{ label: 'Pending', count: summary.pending, color: '#c58a24' },
-		{ label: 'Failed', count: summary.failed, color: '#bc5058' },
-		{ label: 'Suppressed', count: summary.suppressed, color: '#78849a' }
+	type Slice = { label: string; count: number; color: string };
+	const charts = $derived([
+		{
+			title: 'Delivery outcomes',
+			total: summary.total,
+			empty: 'No delivery records yet.',
+			slices: [
+				{ label: deliveryStatus('sent'), count: summary.sent, color: '#27776a' },
+				{ label: 'Pending', count: summary.pending, color: '#c58a24' },
+				{ label: 'Failed', count: summary.failed, color: '#bc5058' },
+				{ label: 'Suppressed', count: summary.suppressed, color: '#78849a' }
+			]
+		},
+		{
+			title: 'Email opens',
+			total: summary.sent,
+			empty: campaign.mode === 'local' ? 'No simulated sends yet.' : 'No accepted emails yet.',
+			slices: [
+				{ label: 'Opened', count: summary.opened, color: '#27776a' },
+				{ label: 'No recorded open', count: summary.sent - summary.opened, color: '#aeb8c7' }
+			]
+		}
 	]);
-	const pie = $derived.by(() => {
-		if (!summary.total) return '';
+	function pieGradient(slices: Slice[], total: number) {
 		let cumulative = 0;
-		return outcomes
-			.map(({ color, count }) => {
-				const start = cumulative;
-				cumulative += count;
-				return `${color} ${(start / summary.total) * 100}% ${(cumulative / summary.total) * 100}%`;
-			})
-			.join(', ');
-	});
+		const stops = slices.map(({ color, count }) => {
+			const start = cumulative;
+			cumulative += count;
+			return `${color} ${(start / total) * 100}% ${(cumulative / total) * 100}%`;
+		});
+		return `conic-gradient(${stops.join(', ')})`;
+	}
 	const versions = $derived(data.versions.filter((v) => v.campaign_id === campaignId));
 	let previewLocale = $state(
 		untrack(
@@ -176,25 +191,33 @@
 				</button>
 			</div>
 		</div>
-		<section class="report-card outcomes">
-			<div class="section-heading"><h2>Delivery outcomes</h2></div>
-			{#if summary.total}
-				<div class="chart-body">
-					<div class="pie" aria-hidden="true" style:background={`conic-gradient(${pie})`}></div>
-					<ul aria-label="Delivery outcomes by recipient count">
-						{#each outcomes as outcome (outcome.label)}
-							<li>
-								<i aria-hidden="true" style:background={outcome.color}></i><span>
-									{outcome.label}
-								</span><strong>{number(outcome.count)}</strong>
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{:else}
-				<p class="chart-body">No delivery records yet.</p>
-			{/if}
-		</section>
+		<div class="outcomes">
+			{#each charts as chart (chart.title)}
+				<section class="report-card">
+					<div class="section-heading"><h2>{chart.title}</h2></div>
+					{#if chart.total}
+						<div class="chart-body">
+							<div
+								class="pie"
+								aria-hidden="true"
+								style:background={pieGradient(chart.slices, chart.total)}
+							></div>
+							<ul aria-label={`${chart.title} by recipient count`}>
+								{#each chart.slices as outcome (outcome.label)}
+									<li>
+										<i aria-hidden="true" style:background={outcome.color}></i><span>
+											{outcome.label}
+										</span><strong>{number(outcome.count)}</strong>
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{:else}
+						<p class="chart-body">{chart.empty}</p>
+					{/if}
+				</section>
+			{/each}
+		</div>
 		{#if summary.pending > 0}<div class="progress-strip" role="status">
 				<div>
 					<strong>
@@ -432,6 +455,9 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.outcomes {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+		gap: 16px;
 		margin-bottom: 24px;
 	}
 	.chart-body {

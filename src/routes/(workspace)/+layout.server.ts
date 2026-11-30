@@ -21,7 +21,7 @@ export const load: LayoutServerLoad = async ({ locals, url, params }) => {
 			params.id || pathname === '/audiences' || pathname === '/campaigns' ? listAudiences() : [],
 			sql`select * from versions where campaign_id::text=${params.id || ''} order by locale`,
 			sql<DeliverySummary[]>`select campaign_id,locale,count(*)::int as total,
-				count(*) filter(where status='sent')::int as sent,
+				count(*) filter(where status in ('sent','delivered'))::int as sent,
 				count(*) filter(where status in ('queued','processing'))::int as pending,
 				count(*) filter(where status='failed')::int as failed,
 				count(*) filter(where status='suppressed')::int as suppressed,
