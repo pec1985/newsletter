@@ -56,7 +56,10 @@
 	},
 	"dependencies": {
 		"@aws-sdk/client-sesv2": "^3.1176.0",
+		"@tiptap/core": "^3.35.1",
+		"@tiptap/starter-kit": "^3.35.1",
 		"dotenv": "^18.0.10",
+		"htmlparser2": "^12.0.0",
 		"linkify-it": "^6.1.0",
 		"marked": "^18.2.1",
 		"postgres": "^4.1.1",

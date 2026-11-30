@@ -1,7 +1,7 @@
 <script lang="ts">
 	import AppShell from '#lib/AppShell.svelte';
 	import type { PageProps } from './$types';
-	let { data, form }: PageProps = $props();
+	let { data }: PageProps = $props();
 </script>
 
 <svelte:head><title>Direct emails · Postscript</title></svelte:head>
@@ -14,38 +14,10 @@
 	<header class="page-heading">
 		<div>
 			<h1>Direct emails</h1>
-			<p>Send a personal message and follow its opens and link clicks.</p>
 		</div>
+		<a class="primary" href="/direct-emails/compose">Compose email</a>
 	</header>
 	<div class="direct-content">
-		<form method="POST" class="card compose">
-			<h2>New email</h2>
-			{#if data.config.senderEmail}<p>From {data.config.senderEmail}</p>{/if}
-			<input type="hidden" name="submissionId" value={data.submissionId} />
-			<label>
-				To<input
-					name="recipient"
-					type="email"
-					required
-					maxlength="254"
-					value={form?.recipient ?? ''}
-				/>
-			</label>
-			<label>
-				Subject<input name="subject" required maxlength="250" value={form?.subject ?? ''} />
-			</label>
-			<label>
-				Message<textarea
-					name="body"
-					rows="8"
-					required
-					maxlength="50000"
-					placeholder="Write your message. Paste a full URL to track clicks."
-					value={form?.body ?? ''}></textarea>
-			</label>
-			{#if form?.message}<p role="alert">{form.message}</p>{/if}
-			<button class="primary">Send email</button>
-		</form>
 		<section class="card" id="history">
 			<header class="card-heading">
 				<h2>Email history</h2>
@@ -107,18 +79,8 @@
 		gap: 24px;
 		margin: 0 clamp(16px, 3vw, 35px);
 	}
-	.compose {
-		padding: 24px;
-	}
-	.compose h2,
-	.compose p {
-		margin-bottom: 16px;
-	}
 	.empty-history {
 		padding: 0 24px 24px;
-	}
-	[role='alert'] {
-		color: var(--danger-text);
 	}
 	td {
 		overflow-wrap: anywhere;

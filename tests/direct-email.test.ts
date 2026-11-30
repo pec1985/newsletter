@@ -29,3 +29,34 @@ test('adds open tracking to a message with no web links', () => {
 	expect(content.Body.Text.Data).toBe('Write to me@example.org');
 	expect(content.Body.Html.Data).toContain('/track/direct/token');
 });
+
+test('preserves safe editor formatting and tracks labeled and pasted links', () => {
+	const { links, content } = directEmailContent(
+		'Intro',
+		'<p><strong>Hola</strong> <a href="https://example.org/kit">Media kit</a></p><ul><li><em>First</em></li></ul><a href="https://example.org/">https://example.org/</a><img src="https://example.org/pixel"><script>alert(1)</script>',
+		new URL('https://newsletter.example'),
+		'token',
+		'html'
+	);
+	expect(links).toEqual(['https://example.org/kit', 'https://example.org/']);
+	expect(content.Body.Html.Data).toContain('<strong>Hola</strong>');
+	expect(content.Body.Html.Data).toContain('<ul><li><em>First</em></li></ul>');
+	expect(content.Body.Html.Data).not.toMatch(/example.org\/pixel|<script>/);
+	expect(content.Body.Text.Data).toContain(
+		'Media kit (https://newsletter.example/track/direct/token/1)'
+	);
+	expect(content.Body.Text.Data).not.toContain('example.org');
+});
+
+test('preserves a colon-containing link label in the plain-text email', () => {
+	const { content } = directEmailContent(
+		'Pricing',
+		'<a href="https://example.org/pricing">Pricing:2026</a>',
+		new URL('https://newsletter.example'),
+		'token',
+		'html'
+	);
+	expect(content.Body.Text.Data).toBe(
+		'Pricing:2026 (https://newsletter.example/track/direct/token/1)'
+	);
+});
