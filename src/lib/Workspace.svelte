@@ -3,13 +3,15 @@
 	import { reasonLabel } from '#lib/unsubscribe.js';
 	import { page } from '$app/state';
 	import { invalidateAll, goto, beforeNavigate } from '$app/navigation';
-	import { onMount, untrack, tick } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { LayoutData } from '../routes/(workspace)/$types';
 	import type { PageData as ContactsData } from '../routes/(workspace)/contacts/$types';
 	import Icon from '#lib/Icon.svelte';
 	import KnowledgePanel from '#lib/KnowledgePanel.svelte';
 	import AppShell from '#lib/AppShell.svelte';
 	import CampaignList from '#lib/CampaignList.svelte';
+	import EmailComposer from '#lib/EmailComposer.svelte';
+	import WritingAssistant from '#lib/WritingAssistant.svelte';
 	import CampaignStats from '#lib/CampaignStats.svelte';
 	import DeadlinePicker from '#lib/DeadlinePicker.svelte';
 	import ServiceValidation from '#lib/ServiceValidation.svelte';
@@ -22,8 +24,7 @@
 	import { summarizeDeliveries } from '#lib/delivery-stats.js';
 	import { workspaceLinks, settingsLinks } from '#lib/navigation.js';
 	import { summarizeSpend } from '#lib/ai-cost.js';
-	import { emailFontSize, emailMaxWidth, emailMaxWidths } from '#lib/email-layout.js';
-	import { renderEmail } from '#lib/email.js';
+	import { emailMaxWidths } from '#lib/email-layout.js';
 	let {
 		data,
 		section = 'campaign',
@@ -39,33 +40,6 @@
 	} = $props();
 	const initialCampaign = untrack(() => data.campaigns.find((c) => c.id === campaignId));
 	let bypassNavigationGuard = false;
-	let editorTab = $state('write');
-	let showAssistant = $state(false);
-	let assistantLauncher = $state<HTMLButtonElement>();
-	let assistantInput = $state<HTMLTextAreaElement>();
-	let conversation = $state<HTMLDivElement>();
-	async function openAssistant() {
-		showAssistant = true;
-		await tick();
-		assistantInput?.focus({ preventScroll: true });
-		if (conversation) conversation.scrollTop = conversation.scrollHeight;
-	}
-	function closeAssistant() {
-		showAssistant = false;
-		assistantLauncher?.focus({ preventScroll: true });
-	}
-	$effect(() => {
-		const count = campaign?.messages.length;
-		const pending = busy === 'chat';
-		if (showAssistant && conversation && (count || pending)) {
-			const node = conversation;
-			const nearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 140;
-			if (nearBottom)
-				void tick().then(() => {
-					node.scrollTop = node.scrollHeight;
-				});
-		}
-	});
 	let sourceLocale = $state(initialCampaign?.source_locale || 'en');
 	let showAudience = $state(false);
 	let showSpend = $state(false);
@@ -85,7 +59,6 @@
 		actionsButton?.focus();
 		action();
 	}
-	let message = $state('');
 	let busy = $state('');
 	let notice = $state('');
 	let problem = $state('');
@@ -122,7 +95,6 @@
 	let useDefaultFontSize = $derived(!data.config.emailFontSize);
 	let loadedStamp = initialCampaign ? `${initialCampaign.id}:${initialCampaign.updated_at}` : '';
 	let editingContactId = $state('');
-	let bodyInput = $state<HTMLTextAreaElement>();
 	const campaign = $derived(data.campaigns.find((c) => c.id === campaignId));
 	const campaignUsage = $derived(data.aiUsage.filter((row) => row.campaign_id === campaign?.id));
 	const spend = $derived(
@@ -362,13 +334,12 @@
 			await navigateAfterMutation(`/campaigns/${c.id}`);
 		});
 	}
-	async function chat() {
+	async function chat(message: string) {
 		await run('chat', async () => {
 			const id = campaign?.id;
 			if (!id) return;
 			if (dirty) await persist();
 			await api('chat', { id, message });
-			message = '';
 			await invalidateAll();
 		});
 	}
@@ -418,24 +389,18 @@
 			}
 		};
 	}
-	function insert(text: string) {
-		const position = bodyInput?.selectionStart ?? body.length;
-		body = body.slice(0, position) + text + body.slice(position);
-	}
-	async function upload(event: Event) {
-		const input = event.target as HTMLInputElement;
-		const file = input.files?.[0];
-		if (!file) return;
+	async function upload(file: File) {
+		let markdown = '';
 		await run('upload', async () => {
 			const form = new FormData();
 			form.set('file', file);
 			const response = await fetch('/api/media', { method: 'POST', body: form });
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.message);
-			insert(`\n\n![${file.name.replace(/[\[\]]/g, '')}](${result.url})\n\n`);
+			markdown = `\n\n![${file.name.replace(/[\[\]]/g, '')}](${result.url})\n\n`;
 			notice = `Image added · ${result.storage} storage`;
 		});
-		input.value = '';
+		return markdown;
 	}
 	async function addContact() {
 		await run('contact', async () => {
@@ -452,7 +417,6 @@
 			notice = 'Contact saved.';
 		});
 	}
-	const previewWidth = $derived(emailMaxWidth(config.emailMaxWidth));
 </script>
 
 <svelte:head>
@@ -540,6 +504,7 @@
 							{scheduledAt ? 'Edit deadline' : 'Set deadline'}
 						</button>
 						<button
+							type="button"
 							disabled={!subject.trim() || !body.trim()}
 							onclick={() =>
 								selectDraftAction(() => {
@@ -566,233 +531,70 @@
 		</div>
 		{#if campaign.status === 'draft'}
 			<div class="draft-grid">
-				<section class="editor-panel">
-					<div class="panel-toolbar">
-						<div class="tabs">
-							<button class:chosen={editorTab === 'write'} onclick={() => (editorTab = 'write')}>
-								<Icon name="edit" size={16} /> Compose
-							</button><button
-								class:chosen={editorTab === 'preview'}
-								onclick={() => (editorTab = 'preview')}
-							>
-								<Icon name="eye" size={16} /> Preview
-							</button>
-						</div>
-						<span class="plain-label">Simple by design</span>
-					</div>
-					<div class="email-fields">
-						<label class="inline-field subject-field">
-							<span>Subject</span>
-							<input
-								aria-label="Email subject"
-								placeholder="A subject worth opening"
-								maxlength="500"
-								bind:value={subject}
-							/>
-						</label>
-					</div>
-					{#if editorTab === 'write'}<div class="format-toolbar">
-							<button aria-label="Insert bold text" onclick={() => insert('**your text**')}>
-								<Icon name="bold" size={16} />
-							</button><button
-								aria-label="Insert italic text"
-								onclick={() => insert('*your text*')}
-							>
-								<Icon name="italic" size={16} />
-							</button><span class="toolbar-divider"></span><button
-								aria-label="Insert a link"
-								title="Insert a link"
-								onclick={() => insert('[link text](https://example.com)')}
-							>
-								<Icon name="link" size={17} />
-							</button><label class="upload-button" title="Insert an image">
-								<Icon name="image" size={18} /><span class="sr-only">Upload image</span><input
-									type="file"
-									accept="image/png,image/jpeg,image/webp,image/gif"
-									onchange={upload}
-									disabled={!!busy}
-								/>
-							</label><span class="format-hint">Markdown supported</span><button
-								class="audience-toolbar-button"
-								aria-expanded={showAudience}
-								aria-controls="draft-audience-options"
-							>
-								<Icon name="users" size={16} /> Audience <Icon name="down" size={14} />
-							</button>
-							<Dropdown
-								bind:isOpen={showAudience}
-								id="draft-audience-options"
-								role="menu"
-								aria-label="Audience selection"
-								strategy="fixed"
-								placement="bottom-end"
-								triggerDelay={0}
-								class="draft-audience-options"
-							>
+				<EmailComposer
+					bind:subject
+					bind:body
+					fontSize={config.emailFontSize}
+					maxWidth={config.emailMaxWidth}
+					signature={config.signature || ''}
+					showCampaignFooter
+					onUpload={upload}
+				>
+					{#snippet audienceTools()}
+						<button
+							type="button"
+							class="audience-toolbar-button"
+							aria-expanded={showAudience}
+							aria-controls="draft-audience-options"
+						>
+							<Icon name="users" size={16} /> Audience <Icon name="down" size={14} />
+						</button>
+						<Dropdown
+							bind:isOpen={showAudience}
+							id="draft-audience-options"
+							role="menu"
+							aria-label="Audience selection"
+							strategy="fixed"
+							placement="bottom-end"
+							triggerDelay={0}
+							class="draft-audience-options"
+						>
+							<label>
+								<input
+									type="checkbox"
+									checked={allUsers}
+									onchange={(event) => toggleAudience(null, event.currentTarget.checked)}
+								/>All users
+							</label>
+							{#each data.audiences as item (item.id)}
 								<label>
 									<input
 										type="checkbox"
-										checked={allUsers}
-										onchange={(e) => toggleAudience(null, e.currentTarget.checked)}
-									/>All users
+										checked={audienceIds.includes(item.id)}
+										disabled={allUsers}
+										onchange={(event) => toggleAudience(item.id, event.currentTarget.checked)}
+									/>{item.name}
 								</label>
-								{#each data.audiences as item (item.id)}
-									<label>
-										<input
-											type="checkbox"
-											checked={audienceIds.includes(item.id)}
-											disabled={allUsers}
-											onchange={(e) => toggleAudience(item.id, e.currentTarget.checked)}
-										/>{item.name}
-									</label>
-								{/each}
-							</Dropdown>
-						</div>
-						<textarea
-							class="body-editor"
-							aria-label="Email body"
-							placeholder="Start with a hello. Or ask the assistant for a first draft…"
-							bind:value={body}
-							bind:this={bodyInput}></textarea>{:else}<div
-							class="email-preview"
-							style:font-size={emailFontSize(config.emailFontSize)}
-						>
-							<div
-								class="email-preview-content"
-								style:max-width={previewWidth ? `${previewWidth}px` : undefined}
-							>
-								{@html renderEmail(body, undefined, previewWidth)}
-								<div class="signature">{config.signature?.replaceAll('\\n', '\n')}</div>
-								<a class="unsubscribe-preview" href="#preview" onclick={(e) => e.preventDefault()}>
-									Unsubscribe
-								</a>
-							</div>
-						</div>{/if}
-					<div class="editor-footer">
+							{/each}
+						</Dropdown>
+					{/snippet}
+					{#snippet footer()}
 						<span>
 							<Icon name="users" size={14} />{recipientCount === null
 								? 'Counting recipients…'
 								: recipientCount.toLocaleString() + ' recipients'} · {audienceLabel}
 						</span>
 						<span>{body.trim() ? body.trim().split(/\s+/).length : 0} words</span>
-					</div>
-				</section>
+					{/snippet}
+				</EmailComposer>
 			</div>
-			{#if showAssistant}
-				<div
-					class="assistant-panel floating-assistant"
-					id="drafting-assistant"
-					role="dialog"
-					aria-label="AI writing assistant"
-					tabindex="-1"
-					onkeydown={(event) => {
-						if (event.key === 'Escape' && !showAudience && !showSpend) {
-							event.stopPropagation();
-							closeAssistant();
-						}
-					}}
-				>
-					<div class="assistant-title">
-						<span class="ai-icon"><Icon name="spark" size={20} /></span>
-						<div>
-							<h2>Writing assistant</h2>
-							<p>Draft, refine, and find the right words.</p>
-						</div>
-						<button
-							class="assistant-close"
-							aria-label="Close writing assistant"
-							title="Close writing assistant"
-							onclick={closeAssistant}
-						>
-							<Icon name="close" size={20} />
-						</button>
-					</div>
-					<div class="conversation" bind:this={conversation}>
-						<span class="conversation-date">
-							LET’S MAKE SOMETHING GOOD
-						</span>{#each campaign.messages as m, i (i)}<div
-								class:user-message={m.role === 'user'}
-								class="chat-message"
-							>
-								{#if m.role === 'assistant'}<span class="chat-avatar">
-										<Icon name="spark" size={14} />
-									</span>{/if}
-								<div>
-									{m.content}
-									{#if m.sources?.length}<details class="chat-sources">
-											<summary>
-												Sources consulted · {m.sources.length}
-											</summary>{#each m.sources as source}<details>
-													<summary>{source.title} · {source.heading}</summary><small>
-														{source.filename} · Revision {source.revision}
-													</small>
-													<pre>{source.content}</pre>
-												</details>{/each}
-										</details>{/if}
-								</div>
-							</div>{/each}{#if busy === 'chat'}<div class="thinking">
-								Finding the words…
-							</div>{/if}{#if !config.aiKey}<div class="assistant-setup">
-								<Icon name="key" size={16} />
-								<p>
-									Bring your own AI key.<br /><button
-										onclick={() => {
-											void goto('/settings/ai');
-										}}
-									>
-										Configure your AI engine
-									</button> to start the conversation.
-								</p>
-							</div>{/if}
-					</div>
-					<div class="suggestions">
-						<button onclick={() => (message = 'Make this more personal and conversational.')}>
-							Make it more personal
-						</button><button
-							onclick={() => (message = 'Suggest a shorter, more compelling subject line.')}
-						>
-							Improve the subject
-						</button>
-					</div>
-					<form
-						class="chat-input"
-						onsubmit={(e) => {
-							e.preventDefault();
-							void chat();
-						}}
-					>
-						<textarea
-							aria-label="Message the writing assistant"
-							bind:this={assistantInput}
-							bind:value={message}
-							placeholder="What would you like to share?"
-							rows="3"></textarea>
-						<div>
-							<span>Your ideas. Your voice.</span><button
-								class="primary icon-button"
-								aria-label="Send message"
-								disabled={!!busy || !message.trim()}
-							>
-								<Icon name="arrow" size={18} />
-							</button>
-						</div>
-					</form>
-					<p class="assistant-footnote">You’re always the editor. Review before sending.</p>
-				</div>
-			{/if}
-			<button
-				class="assistant-launcher"
-				bind:this={assistantLauncher}
-				onclick={() => (showAssistant ? closeAssistant() : openAssistant())}
-				aria-label={showAssistant ? 'Close writing assistant' : 'Open writing assistant'}
-				aria-expanded={showAssistant}
-				aria-controls="drafting-assistant"
-				aria-haspopup="dialog"
-			>
-				<Icon name={showAssistant ? 'close' : 'spark'} size={22} /><span>
-					{busy === 'chat' ? 'Writing…' : 'AI assistant'}
-				</span>
-			</button>
+			<WritingAssistant
+				messages={campaign.messages}
+				busy={busy === 'chat'}
+				aiConfigured={!!config.aiKey}
+				onSend={chat}
+				onSettings={() => void goto('/settings/ai')}
+			/>
 		{:else}
 			{#if campaign.status === 'scheduled'}
 				<section class="schedule-summary card">
@@ -1207,7 +1009,7 @@
 								Enter the prices from your provider. These are used to estimate campaign spend.
 								Leave unknown prices blank; enter 0 only for a free rate.
 							</p>
-							{#each [{ label: 'Email drafting', prefix: 'aiDraft' }, { label: 'Translation', prefix: 'aiTranslation' }] as pricing}
+							{#each [{ label: 'Email drafting', prefix: 'aiDraft' }, { label: 'Translation', prefix: 'aiTranslation' }] as pricing (pricing.prefix)}
 								<fieldset class="token-pricing">
 									<legend>{pricing.label}</legend>
 									<div class="price-fields">
