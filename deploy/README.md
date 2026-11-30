@@ -4,7 +4,7 @@ The image runs the compiled SvelteKit Node server on port 3000. The same image c
 
 ## Publishing to GitHub Container Registry
 
-`.github/workflows/container.yml` builds and publishes `linux/amd64` and `linux/arm64` images to `ghcr.io/<owner>/<repository>`. It runs on pushes to `main`, version tags (`v*`), and manual dispatch. Publishing is gated: type checking (`bun run check`) and unit tests (`bun test`) must pass first, then the built image must boot and serve `/health/live`, and a Trivy scan must find no fixable critical or high vulnerabilities. It does not deploy to a cluster.
+`.github/workflows/container.yml` builds and publishes a single `linux/amd64` image to `ghcr.io/<owner>/<repository>`. It runs on pushes to `main`, version tags (`v*`), and manual dispatch. Publishing is gated: type checking (`bun run check`) and unit tests (`bun test`) must pass first, then the built image must boot and serve `/health/live`, and a Trivy scan must find no fixable critical or high vulnerabilities. It does not deploy to a cluster.
 
 The workflow authenticates using `GITHUB_TOKEN` with `packages: write`; no registry password secret is needed. If the package already exists, it must allow this repository to write to it. Main publishes `main`, `latest`, and `sha-<full-commit-sha>` tags. Version tags such as `v1.0.0` publish `1.0.0` and a SHA tag without replacing `latest`. Pin deployments to a published digest or SHA tag. Private packages require registry credentials with `read:packages` when pulling outside Actions.
 
