@@ -1,4 +1,4 @@
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
+import { SESv2Client, SendEmailCommand, type Message as SesMessage } from '@aws-sdk/client-sesv2';
 import { escapeHtml, personalizeEmail, renderEmail } from '../email';
 
 import { emailFontSize, emailMaxWidth } from '../email-layout';
@@ -61,6 +61,18 @@ export async function sendNewsletterEmail(
 	message: Message,
 	delivery?: Delivery
 ) {
+	return sendEmail(
+		config,
+		message.email,
+		newsletterContent(message, delivery, config.emailFontSize, config.emailMaxWidth)
+	);
+}
+
+export async function sendEmail(
+	config: Record<string, string>,
+	recipient: string,
+	content: SesMessage
+) {
 	const client = new SESv2Client({
 		region: config.awsRegion || 'eu-west-1',
 		credentials: { accessKeyId: config.awsAccessKey, secretAccessKey: config.awsSecretKey },
@@ -70,9 +82,9 @@ export async function sendNewsletterEmail(
 		new SendEmailCommand({
 			FromEmailAddress: senderAddress(config.senderEmail, config.senderName),
 			ReplyToAddresses: config.replyTo ? [config.replyTo] : undefined,
-			Destination: { ToAddresses: [message.email] },
+			Destination: { ToAddresses: [recipient] },
 			Content: {
-				Simple: newsletterContent(message, delivery, config.emailFontSize, config.emailMaxWidth)
+				Simple: content
 			}
 		})
 	);

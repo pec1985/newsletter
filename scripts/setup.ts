@@ -1,3 +1,4 @@
+import { migrateDirectEmails } from '../src/lib/server/direct-email-schema';
 import { migrateAudiences } from '../src/lib/server/audience-schema';
 import { migrateUnsubscribeReasons } from '../src/lib/server/unsubscribe-schema';
 import { migrateEmailLocales } from '../src/lib/server/email-locale-migration';
@@ -38,6 +39,7 @@ await migrateEmailLocales();
 await migrateAiUsage();
 await migrateKnowledge();
 await migrateAudiences();
+await migrateDirectEmails();
 await sql`insert into users (username,password_hash) select ${username},${hashPassword(password)} where not exists (select 1 from users) on conflict(username) do nothing`;
 if (production) {
 	await sql`insert into settings (id,value) values (1,'{}') on conflict(id) do nothing`;

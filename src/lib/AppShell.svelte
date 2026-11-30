@@ -42,16 +42,18 @@
 	const pageLabel = $derived(
 		campaignSection
 			? 'Campaigns'
-			: section === 'audiences'
-				? 'Audiences'
-				: section === 'contacts'
-					? 'Contacts'
-					: [...workspaceLinks, ...settingsLinks].find((link) => link.id === settingsTab)?.label ||
-						'Settings'
+			: section === 'direct-emails'
+				? 'Direct emails'
+				: section === 'audiences'
+					? 'Audiences'
+					: section === 'contacts'
+						? 'Contacts'
+						: [...workspaceLinks, ...settingsLinks].find((link) => link.id === settingsTab)
+								?.label || 'Settings'
 	);
 </script>
 
-<div class="product-shell" class:collapsed>
+<div class={['product-shell', { collapsed }]}>
 	<a class="skip-link" href="#main-content">Skip to content</a>
 	<aside id="workspace-navigation" class="product-sidebar">
 		<a class="company" href="/campaigns" aria-label={`${companyName} campaigns`}>
@@ -63,16 +65,25 @@
 				href="/campaigns"
 				aria-label="Campaigns"
 				title="Campaigns"
-				class:active={campaignSection}
+				class={{ active: campaignSection }}
 				aria-current={campaignSection ? 'page' : undefined}
 			>
 				<Icon name="mail" size={19} /><span class="nav-text">Campaigns</span>
 			</a>
 			<a
+				href="/direct-emails"
+				aria-label="Direct emails"
+				title="Direct emails"
+				class={{ active: section === 'direct-emails' }}
+				aria-current={section === 'direct-emails' ? 'page' : undefined}
+			>
+				<Icon name="send" size={19} /><span class="nav-text">Direct emails</span>
+			</a>
+			<a
 				href="/contacts"
 				aria-label="Contacts"
 				title="Contacts"
-				class:active={section === 'contacts'}
+				class={{ active: section === 'contacts' }}
 				aria-current={section === 'contacts' ? 'page' : undefined}
 			>
 				<Icon name="users" size={19} /><span class="nav-text">Contacts</span>
@@ -81,7 +92,7 @@
 				href="/audiences"
 				aria-label="Audiences"
 				title="Audiences"
-				class:active={section === 'audiences'}
+				class={{ active: section === 'audiences' }}
 				aria-current={section === 'audiences' ? 'page' : undefined}
 			>
 				<Icon name="users" size={19} /><span class="nav-text">Audiences</span>
@@ -92,7 +103,7 @@
 					href={`/settings/${link.id}`}
 					aria-label={link.label}
 					title={link.label}
-					class:active={section === 'settings' && settingsTab === link.id}
+					class={{ active: section === 'settings' && settingsTab === link.id }}
 					aria-current={section === 'settings' && settingsTab === link.id ? 'page' : undefined}
 				>
 					<Icon name={link.icon} size={19} /><span class="nav-text">{link.label}</span>
@@ -104,7 +115,7 @@
 				href="/settings"
 				aria-label="Settings"
 				title="Settings"
-				class:active={configuration}
+				class={{ active: configuration }}
 				aria-current={configuration ? 'page' : undefined}
 			>
 				<Icon name="settings" size={19} /><span class="nav-text">Settings</span>

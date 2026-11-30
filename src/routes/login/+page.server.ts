@@ -5,7 +5,7 @@ import type { Actions, PageServerLoad } from './$types';
 const attempts = new Map<string, { count: number; reset: number }>();
 function destination(url: URL) {
 	const next = url.searchParams.get('next');
-	return next && /^\/(campaigns|contacts|settings)(?:\/[^\\?#]*)?$/.test(next)
+	return next && /^\/(campaigns|direct-emails|contacts|settings)(?:\/[^\\?#]*)?$/.test(next)
 		? next
 		: '/campaigns';
 }
