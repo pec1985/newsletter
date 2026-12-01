@@ -58,8 +58,11 @@ export const actions = {
 			'markdown',
 			emailMaxWidth(config.emailMaxWidth)
 		);
-		const [claimed] = await sql`insert into direct_emails (id,token,recipient,subject,links,body_html)
-			values (${id},${trackingToken},${recipient},${subject},${links},${previewHtml}) on conflict (id) do nothing returning id`;
+		const sender = config.senderName?.trim()
+			? `${config.senderName.trim()} <${config.senderEmail}>`
+			: config.senderEmail;
+		const [claimed] = await sql`insert into direct_emails (id,token,recipient,subject,links,body_html,sender)
+			values (${id},${trackingToken},${recipient},${subject},${links},${previewHtml},${sender}) on conflict (id) do nothing returning id`;
 		if (claimed) {
 			try {
 				await sendEmail(config, recipient, content);
