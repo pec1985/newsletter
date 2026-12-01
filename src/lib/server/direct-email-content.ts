@@ -117,6 +117,7 @@ export function directEmailContent(
 	html += '<img src="' + base + '" width="1" height="1" alt="">';
 	return {
 		links,
+		previewHtml: source,
 		content: {
 			Subject: { Data: subject, Charset: 'UTF-8' },
 			Body: {

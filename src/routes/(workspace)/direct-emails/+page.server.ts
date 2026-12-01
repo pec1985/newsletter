@@ -4,8 +4,9 @@ import type { PageServerLoad } from './$types';
 
 const historyPageSize = 20;
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, depends }) => {
 	if (!locals.user) redirect(303, '/login?next=/direct-emails');
+	depends('app:direct-email-history');
 	const before = url.searchParams.get('before');
 	if (before !== null && !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(before))
 		error(400, 'Invalid email history cursor.');

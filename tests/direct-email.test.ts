@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { appendSignature } from '../src/lib/email-signature';
 import { directEmailContent } from '../src/lib/server/direct-email-content';
 
 test('tracks web links in both message formats and keeps direct mail free of list headers', () => {
@@ -59,4 +60,21 @@ test('preserves a colon-containing link label in the plain-text email', () => {
 	expect(content.Body.Text.Data).toBe(
 		'Pricing:2026 (https://newsletter.example/track/direct/token/1)'
 	);
+});
+
+test('saves the signed message for viewing before adding recipient tracking', () => {
+	const body = 'Hello!';
+	expect(appendSignature(body, '')).toBe(body);
+	const { previewHtml, content, links } = directEmailContent(
+		'Intro',
+		appendSignature(body, 'Thanks,\\nAlex · [Website](https://example.org/)'),
+		new URL('https://newsletter.example'),
+		'token',
+		'markdown'
+	);
+	expect(previewHtml).toContain('href="https://example.org/"');
+	expect(previewHtml).not.toContain('/track/direct/');
+	expect(links).toEqual(['https://example.org/']);
+	expect(content.Body.Html.Data).toContain('Thanks,<br>');
+	expect(content.Body.Text.Data).toContain('Alex · Website');
 });

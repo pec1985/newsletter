@@ -1,7 +1,28 @@
 <script lang="ts">
+	import { invalidate } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import AppShell from '#lib/AppShell.svelte';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
+
+	onMount(() => {
+		let refreshing = false;
+		async function refresh() {
+			if (document.hidden || refreshing) return;
+			refreshing = true;
+			try {
+				await invalidate('app:direct-email-history');
+			} finally {
+				refreshing = false;
+			}
+		}
+		const timer = window.setInterval(refresh, 10000);
+		document.addEventListener('visibilitychange', refresh);
+		return () => {
+			window.clearInterval(timer);
+			document.removeEventListener('visibilitychange', refresh);
+		};
+	});
 </script>
 
 <svelte:head><title>Direct emails · Postscript</title></svelte:head>
@@ -36,7 +57,7 @@
 							<tr>
 								<th>Subject / recipient</th><th>Created</th><th>Send status</th><th>Opens</th><th>
 									Clicks
-								</th>
+								</th><th>Content</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -51,6 +72,14 @@
 												: 'Send unconfirmed'}
 									</td><td>{message.first_opened_at ? 'Open detected' : 'No open detected'}</td><td>
 										{message.click_count}
+									</td><td>
+										<a
+											class="secondary"
+											href={`/direct-emails/${message.id}`}
+											aria-label={`View ${message.subject}`}
+										>
+											View
+										</a>
 									</td>
 								</tr>{/each}
 						</tbody>

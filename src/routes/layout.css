@@ -530,11 +530,6 @@ main {
 	border-radius: 3px;
 	margin: 14px 0;
 }
-.signature {
-	white-space: pre-line;
-	margin: 26px 0;
-	color: var(--text-secondary);
-}
 .unsubscribe-preview {
 	font-size: 12px;
 	color: var(--text-secondary) !important;
