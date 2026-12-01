@@ -34,13 +34,20 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			{ status: 400 }
 		);
 
+	const requestId = crypto.randomUUID();
+	const started = Date.now();
+	let stage = 'settings';
+	console.log('[compose-draft] Request started', { requestId });
 	try {
 		const config = await settings(true);
+		stage = 'generation';
+		console.log('[compose-draft] Generating draft', { requestId });
 		const result = await draftWithKnowledge(
 			{ id: null, subject: input.subject, body: input.body },
 			input.messages as ConversationMessage[],
 			config
 		);
+		console.log('[compose-draft] Draft ready', { requestId, elapsedMs: Date.now() - started });
 		return json({
 			subject: result.subject,
 			body: result.body,
@@ -50,6 +57,11 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			sources: result.sources
 		});
 	} catch (cause) {
+		console.error('[compose-draft] Request failed', {
+			requestId,
+			stage,
+			elapsedMs: Date.now() - started
+		});
 		return json(
 			{ message: cause instanceof Error ? cause.message : 'Could not draft this email.' },
 			{ status: 502 }

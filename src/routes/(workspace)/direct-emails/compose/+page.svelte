@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { readDraftResponse } from '#lib/draft-response.js';
 	import AppShell from '#lib/AppShell.svelte';
 	import EmailComposer from '#lib/EmailComposer.svelte';
 	import WritingAssistant from '#lib/WritingAssistant.svelte';
@@ -40,7 +41,7 @@
 		try {
 			const response = await fetch('/api/direct-email-draft', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					subject,
 					body,
@@ -50,8 +51,7 @@
 						.map(({ role, content }) => ({ role, content }))
 				})
 			});
-			const result = await response.json();
-			if (!response.ok) throw new Error(result.message || 'Could not draft this email.');
+			const result = await readDraftResponse(response);
 			subject = result.subject;
 			body = result.body;
 			messages = [
