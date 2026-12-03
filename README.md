@@ -45,3 +45,23 @@ Copyright (C) 2026 Pedro Enrique.
 This program is free software: you can redistribute it and/or modify it under the terms of the **GNU Affero General Public License v3.0** as published by the Free Software Foundation. See [LICENSE](LICENSE) for the full text.
 
 If you run a modified version of this software as a network service, the AGPL requires you to offer its users the corresponding source code of your modified version.
+
+## Draft MCP server
+
+Run `bun run db:migrate` when upgrading an existing database. Use an existing Contacts API key or create one in **Settings → API keys**. In your MCP client, choose Streamable HTTP, enter `https://<your-app-host>/mcp`, and set the `Authorization` header to `Bearer <YOUR_API_KEY>`.
+
+- `create_newsletter_draft` takes a campaign `title` and optional `subject` and Markdown `body`.
+- `create_direct_email_draft` accepts one `to` address, a `cc` list, `subject`, Markdown `body`, and an optional `senderEmail`. All fields can be filled in later. Existing clients can also use `recipient` for `to` and a comma-separated string for `cc`.
+
+Example arguments for `create_direct_email_draft`
+
+```json
+{
+	"to": "alex@example.com",
+	"cc": ["sam@example.com", "lee@example.com"],
+	"subject": "Thursday meeting",
+	"body": "Hi Alex, can we meet on Thursday?"
+}
+```
+
+Both tools return the draft ID and an editor URL. Sign in to review the draft. Direct emails can be saved with incomplete addresses and sent from the composer when ready.

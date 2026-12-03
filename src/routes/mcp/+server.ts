@@ -1,0 +1,81 @@
+import { randomUUID } from 'node:crypto';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { z } from 'zod';
+import { sql } from '#lib/server/db.js';
+import { authenticateApiKey } from '#lib/server/api-keys.js';
+import { directDraftFields, saveDirectDraft } from '#lib/server/direct-email-drafts.js';
+import type { RequestHandler } from './$types';
+
+export const POST: RequestHandler = async ({ request, url }) => {
+	const origin = request.headers.get('origin');
+	if (origin !== null && origin !== (URL.parse(process.env.APP_ORIGIN || '')?.origin ?? url.origin))
+		return new Response('Invalid origin.', { status: 403 });
+	if (!(await authenticateApiKey(request.headers.get('authorization'))))
+		return new Response('Provide an active bearer API key.', {
+			status: 401,
+			headers: { 'WWW-Authenticate': 'Bearer' }
+		});
+
+	const server = new McpServer({ name: 'newsletter-drafts', version: '1.0.0' });
+	function created(id: string, path: string) {
+		const draft = { id, status: 'draft', url: new URL(path, url).href };
+		return { structuredContent: draft, content: [{ type: 'text' as const, text: draft.url }] };
+	}
+	server.registerTool(
+		'create_newsletter_draft',
+		{
+			description: 'Create a newsletter campaign draft for review in the campaign editor.',
+			inputSchema: {
+				title: z.string().trim().min(1).max(200),
+				subject: z.string().max(500).default(''),
+				body: z.string().max(100000).default('').describe('Markdown message before signature')
+			}
+		},
+		async ({ title, subject, body }) => {
+			const [campaign] = await sql`insert into campaigns(title,subject,body,status)
+			values (${title},${subject},${body},'draft') returning id`;
+			return created(campaign.id, `/campaigns/${campaign.id}`);
+		}
+	);
+	server.registerTool(
+		'create_direct_email_draft',
+		{
+			description:
+				'Draft a direct email with a subject, one To recipient, CC recipients, and a Markdown body for review.',
+			inputSchema: {
+				...directDraftFields,
+				to: z.string().trim().max(254).optional().describe('Primary recipient email address'),
+				recipient: directDraftFields.recipient.describe('Legacy alias for to'),
+				cc: z
+					.union([z.array(z.email().max(254)).max(49), directDraftFields.cc])
+					.optional()
+					.describe('CC email addresses as an array, or a comma-separated string')
+			}
+		},
+		async ({ to, recipient, cc, ...draft }) => {
+			if (to && recipient && to !== recipient)
+				return {
+					isError: true,
+					content: [{ type: 'text', text: 'Provide one primary recipient using to.' }]
+				};
+			const id = randomUUID();
+			await saveDirectDraft(id, {
+				...draft,
+				recipient: to || recipient,
+				cc: Array.isArray(cc) ? cc.join(', ') : (cc ?? '')
+			});
+			return created(id, `/direct-emails/${id}`);
+		}
+	);
+	const transport = new WebStandardStreamableHTTPServerTransport({
+		sessionIdGenerator: undefined,
+		enableJsonResponse: true
+	});
+	await server.connect(transport);
+	try {
+		return await transport.handleRequest(request);
+	} finally {
+		await server.close();
+	}
+};

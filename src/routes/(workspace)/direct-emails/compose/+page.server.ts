@@ -1,5 +1,10 @@
+import {
+	directDraftSchema,
+	directEmailId,
+	saveDirectDraft
+} from '#lib/server/direct-email-drafts.js';
 import { emailMaxWidth } from '#lib/email-layout.js';
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import { sql } from '#lib/server/db.js';
 import { directEmailContent, hasDirectEmailText } from '#lib/server/direct-email-content.js';
@@ -13,9 +18,16 @@ function requireUser(locals: App.Locals) {
 	if (!locals.user) redirect(303, '/login?next=/direct-emails/compose');
 }
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	requireUser(locals);
-	return { submissionId: randomUUID() };
+	const id = url.searchParams.get('draft');
+	if (id === null) return { submissionId: randomUUID(), draft: null };
+	if (!directEmailId.test(id)) error(404, 'Draft not found.');
+	const [draft] = await sql<
+		{ recipient: string; senderEmail: string; cc: string; subject: string; body: string }[]
+	>`select recipient,sender as "senderEmail",array_to_string(cc,', ') as cc,subject,draft_body as body from direct_emails where id=${id} and status='draft' and deleted_at is null`;
+	if (!draft) error(404, 'Draft not found.');
+	return { submissionId: id, draft };
 };
 
 function readDraft(form: FormData) {
@@ -30,6 +42,24 @@ function readDraft(form: FormData) {
 }
 
 export const actions = {
+	save: async ({ locals, request }) => {
+		requireUser(locals);
+		const form = await request.formData();
+		const submissionId = String(form.get('submissionId') || '');
+		const draft = readDraft(form);
+		const invalid = (status: 400 | 409, message: string) =>
+			fail(status, { ...draft, submissionId, message, unconfirmed: false });
+		if (!directEmailId.test(submissionId)) return invalid(400, 'Reload the form before saving.');
+		const parsed = directDraftSchema.safeParse(draft);
+		if (!parsed.success)
+			return invalid(
+				400,
+				parsed.error.issues.map((issue) => issue.path.join('.') + ': ' + issue.message).join(' ')
+			);
+		if (!(await saveDirectDraft(submissionId, parsed.data)))
+			return invalid(409, 'This email is no longer a draft. Check email history.');
+		redirect(303, '/direct-emails#history');
+	},
 	send: async ({ locals, request }) => {
 		requireUser(locals);
 		const form = await request.formData();
@@ -40,8 +70,7 @@ export const actions = {
 		const retryConfirmed = field('deliveryChecked') === 'yes';
 		const invalid = (message: string) =>
 			fail(400, { message, submissionId: id, unconfirmed: retryConfirmed, ...draft });
-		if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id))
-			return invalid('Reload the form before sending.');
+		if (!directEmailId.test(id)) return invalid('Reload the form before sending.');
 		const validAddress = (address: string) =>
 			address.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address);
 		if (!validAddress(recipient)) return invalid('Enter one recipient email address.');
@@ -89,7 +118,10 @@ export const actions = {
 			: senderEmail;
 		const [claimed] =
 			await sql`insert into direct_emails (id,token,recipient,cc,subject,links,body_html,sender)
-			values (${id},${trackingToken},${recipient},${copies},${subject},${links},${previewHtml},${sender}) on conflict (id) do nothing returning id`;
+			values (${id},${trackingToken},${recipient},${copies},${subject},${links},${previewHtml},${sender}) on conflict (id) do update set
+			status='sending',token=excluded.token,recipient=excluded.recipient,cc=excluded.cc,
+			subject=excluded.subject,links=excluded.links,body_html=excluded.body_html,sender=excluded.sender,draft_body=null
+			where direct_emails.status='draft' and direct_emails.deleted_at is null returning id`;
 		if (!claimed) {
 			const [existing] = await sql`select status from direct_emails where id=${id}`;
 			if (existing?.status === 'sent') redirect(303, '/direct-emails#history');

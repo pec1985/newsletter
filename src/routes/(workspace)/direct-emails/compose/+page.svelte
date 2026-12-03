@@ -10,12 +10,14 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-	let recipient = $derived(form?.recipient || '');
-	let senderEmail = $derived(form?.senderEmail ?? data.config.senderEmail ?? '');
-	let cc = $derived(form?.cc || '');
-	let sending = $state(false);
-	let subject = $derived(form?.subject || '');
-	let body = $derived(form?.body || '');
+	let recipient = $derived(form?.recipient ?? data.draft?.recipient ?? '');
+	let senderEmail = $derived(
+		form?.senderEmail ?? (data.draft?.senderEmail || data.config.senderEmail) ?? ''
+	);
+	let cc = $derived(form?.cc ?? data.draft?.cc ?? '');
+	let submitting = $state<'save' | 'send' | null>(null);
+	let subject = $derived(form?.subject ?? data.draft?.subject ?? '');
+	let body = $derived(form?.body ?? data.draft?.body ?? '');
 	let pending = $state(false);
 	let uploadError = $state('');
 	let messages = $state<{ role: string; content: string; sources?: KnowledgeSource[] }[]>([
@@ -86,13 +88,13 @@
 	fillContent
 >
 	<form
-		use:enhance={() => {
-			sending = true;
+		use:enhance={({ action }) => {
+			submitting = action.search === '?/save' ? 'save' : 'send';
 			return async ({ update }) => {
 				try {
 					await update();
 				} finally {
-					sending = false;
+					submitting = null;
 				}
 			};
 		}}
@@ -101,7 +103,6 @@
 		class="direct-compose-form"
 	>
 		<input type="hidden" name="submissionId" value={form?.submissionId || data.submissionId} />
-		<input type="hidden" name="body" value={body} />
 		<EmailComposer
 			bind:cc
 			bind:recipient
@@ -115,13 +116,24 @@
 			onUpload={upload}
 		>
 			{#snippet toolbarAction()}
-				<button type="submit" class="primary" disabled={pending || sending}>
-					<Icon name="send" size={16} />{sending
-						? 'Sending…'
-						: form?.unconfirmed
-							? 'Retry send'
-							: 'Send'}
-				</button>
+				<div class="compose-actions">
+					<button type="submit" class="primary" disabled={pending || !!submitting}>
+						<Icon name="send" size={16} />{submitting === 'send'
+							? 'Sending…'
+							: form?.unconfirmed
+								? 'Retry send'
+								: 'Send'}
+					</button>
+					<button
+						type="submit"
+						class="secondary"
+						formaction="?/save"
+						formnovalidate
+						disabled={pending || !!submitting || form?.unconfirmed}
+					>
+						{submitting === 'save' ? 'Saving…' : 'Save draft'}
+					</button>
+				</div>
 			{/snippet}
 		</EmailComposer>
 		{#if form?.message}<p role="alert">{form.message}</p>{/if}
@@ -145,6 +157,11 @@
 </AppShell>
 
 <style>
+	.compose-actions {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
 	.direct-compose-form {
 		display: flex;
 		flex-direction: column;

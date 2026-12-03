@@ -152,7 +152,7 @@ Create a named key in Settings → API keys. Send it as the Authorization header
 Authorization: Bearer YOUR_API_KEY
 \`\`\`
 
-Replace YOUR_API_KEY with your secret key; never expose it in client-side code. Keys grant access to the contacts endpoints only, not settings or key management. Multiple keys can be active. Keys are displayed once when created; revoke individual keys in Settings → API keys. Revoked or invalid keys return 401. Examples below use relative request paths; prepend the base URL when calling the API.
+Replace YOUR_API_KEY with your secret key; never expose it in client-side code. Keys grant access to the contacts endpoints and MCP draft creation. Multiple keys can be active. Keys are displayed once when created; revoke individual keys in Settings → API keys. Revoked or invalid keys return 401. Examples below use relative request paths; prepend the base URL when calling the API.
 
 ## Contact fields
 
