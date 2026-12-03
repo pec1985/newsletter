@@ -100,7 +100,7 @@
 		action="?/send"
 		class="direct-compose-form"
 	>
-		<input type="hidden" name="submissionId" value={data.submissionId} />
+		<input type="hidden" name="submissionId" value={form?.submissionId || data.submissionId} />
 		<input type="hidden" name="body" value={body} />
 		<EmailComposer
 			bind:cc
@@ -116,11 +116,24 @@
 		>
 			{#snippet toolbarAction()}
 				<button type="submit" class="primary" disabled={pending || sending}>
-					<Icon name="send" size={16} />{sending ? 'Sending…' : 'Send'}
+					<Icon name="send" size={16} />{sending
+						? 'Sending…'
+						: form?.unconfirmed
+							? 'Retry send'
+							: 'Send'}
 				</button>
 			{/snippet}
 		</EmailComposer>
-		{#if uploadError || form?.message}<p role="alert">{uploadError || form?.message}</p>{/if}
+		{#if form?.message}<p role="alert">{form.message}</p>{/if}
+		{#if form?.unconfirmed}
+			{#key form}
+				<label class="delivery-check">
+					<input type="checkbox" name="deliveryChecked" value="yes" required />
+					I checked delivery and confirmed this email was not delivered.
+				</label>
+			{/key}
+		{/if}
+		{#if uploadError}<p role="alert">{uploadError}</p>{/if}
 	</form>
 	<WritingAssistant
 		{messages}
@@ -137,6 +150,15 @@
 		flex-direction: column;
 		flex: 1;
 		min-height: 22rem;
+	}
+	.delivery-check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0 24px 16px;
+	}
+	.delivery-check input {
+		width: auto;
 	}
 	[role='alert'] {
 		padding: 10px 24px;

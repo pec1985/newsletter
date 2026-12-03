@@ -11,5 +11,6 @@ export async function migrateDirectEmails() {
 	await sql`alter table direct_emails add column if not exists sender text`;
 	await sql`alter table direct_emails add column if not exists cc text[] not null default '{}'`;
 	await sql`alter table direct_emails add column if not exists deleted_at timestamptz`;
+	await sql`alter table direct_emails add column if not exists retry_id uuid`;
 	await sql`create index if not exists direct_emails_history_idx on direct_emails (created_at desc, id desc)`;
 }
