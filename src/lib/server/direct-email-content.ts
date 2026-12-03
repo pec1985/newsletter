@@ -111,7 +111,7 @@ export function directEmailContent(
 			const isHttpUrl = labelUrl && ['http:', 'https:'].includes(labelUrl.protocol);
 			text = text.slice(0, labelStart) + (label && !isHttpUrl ? label + ' (' + href + ')' : href);
 		}
-		if (['p', 'li'].includes(node.name)) text += '\n';
+		if (['p', 'li', 'h1', 'h2', 'h3'].includes(node.name)) text += '\n';
 	}
 	document.children.forEach((node) => render(node));
 	html += '<img src="' + base + '" width="1" height="1" alt="">';

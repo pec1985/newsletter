@@ -12,7 +12,18 @@
 	title="Direct emails"
 >
 	<div class="reader">
-		<a class="secondary" href="/direct-emails#history">Email history</a>
+		<div class="reader-actions">
+			<a class="secondary" href="/direct-emails#history">Email history</a>
+			<form
+				method="POST"
+				action="?/delete"
+				onsubmit={(event) => {
+					if (!window.confirm('Delete this email from history?')) event.preventDefault();
+				}}
+			>
+				<button class="secondary">Delete email</button>
+			</form>
+		</div>
 		<article class="card message" aria-labelledby="message-subject">
 			<header>
 				<h1 id="message-subject">{data.message.subject}</h1>
@@ -23,6 +34,8 @@
 					{/if}
 					<dt>To</dt>
 					<dd>{data.message.recipient}</dd>
+					{#if data.message.cc.length}<dt>CC</dt>
+						<dd>{data.message.cc.join(', ')}</dd>{/if}
 					<dt>Date</dt>
 					<dd>
 						<time datetime={data.message.created_at.toISOString()}>
@@ -49,6 +62,10 @@
 </AppShell>
 
 <style>
+	.reader-actions {
+		display: flex;
+		justify-content: space-between;
+	}
 	.reader {
 		padding: clamp(16px, 3vw, 32px);
 	}

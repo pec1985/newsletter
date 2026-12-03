@@ -2,6 +2,8 @@
 	import { goto } from '$app/navigation';
 	import { readDraftResponse } from '#lib/draft-response.js';
 	import AppShell from '#lib/AppShell.svelte';
+	import Icon from '#lib/Icon.svelte';
+	import { enhance } from '$app/forms';
 	import EmailComposer from '#lib/EmailComposer.svelte';
 	import WritingAssistant from '#lib/WritingAssistant.svelte';
 	import type { KnowledgeSource } from '#lib/knowledge.js';
@@ -9,6 +11,9 @@
 
 	let { data, form }: PageProps = $props();
 	let recipient = $derived(form?.recipient || '');
+	let senderEmail = $derived(form?.senderEmail ?? data.config.senderEmail ?? '');
+	let cc = $derived(form?.cc || '');
+	let sending = $state(false);
 	let subject = $derived(form?.subject || '');
 	let body = $derived(form?.body || '');
 	let pending = $state(false);
@@ -78,28 +83,44 @@
 	section="direct-emails"
 	settingsTab=""
 	title="Compose email"
+	fillContent
 >
-	<form method="POST" action="?/send" class="direct-compose-form">
+	<form
+		use:enhance={() => {
+			sending = true;
+			return async ({ update }) => {
+				try {
+					await update();
+				} finally {
+					sending = false;
+				}
+			};
+		}}
+		method="POST"
+		action="?/send"
+		class="direct-compose-form"
+	>
 		<input type="hidden" name="submissionId" value={data.submissionId} />
 		<input type="hidden" name="body" value={body} />
 		<EmailComposer
+			bind:cc
 			bind:recipient
 			recipientField
 			bind:subject
 			bind:body
-			senderEmail={data.config.senderEmail}
+			bind:senderEmail
 			signature={data.config.signature}
 			fontSize={data.config.emailFontSize}
 			maxWidth={data.config.emailMaxWidth}
 			onUpload={upload}
-		/>
-		{#if uploadError}<p role="alert">{uploadError}</p>{/if}
-		{#if form?.message}<p role="alert">{form.message}</p>{/if}
-		<div class="send-actions">
-			<button class="primary" disabled={pending}>
-				{pending ? 'Sending…' : 'Send email'}
-			</button>
-		</div>
+		>
+			{#snippet toolbarAction()}
+				<button type="submit" class="primary" disabled={pending || sending}>
+					<Icon name="send" size={16} />{sending ? 'Sending…' : 'Send'}
+				</button>
+			{/snippet}
+		</EmailComposer>
+		{#if uploadError || form?.message}<p role="alert">{uploadError || form?.message}</p>{/if}
 	</form>
 	<WritingAssistant
 		{messages}
@@ -112,15 +133,13 @@
 
 <style>
 	.direct-compose-form {
-		display: grid;
-		gap: 16px;
-		margin: 24px clamp(16px, 3vw, 35px);
-	}
-	.send-actions {
 		display: flex;
-		justify-content: flex-end;
+		flex-direction: column;
+		flex: 1;
+		min-height: 22rem;
 	}
 	[role='alert'] {
+		padding: 10px 24px;
 		color: var(--danger-text);
 	}
 </style>

@@ -12,7 +12,7 @@ export const load: PageServerLoad = async ({ locals, url, depends }) => {
 		error(400, 'Invalid email history cursor.');
 	// Resolve the cursor in Postgres to retain the full timestamp precision.
 	const boundary = before
-		? sql`where (created_at, id) < (select created_at, id from direct_emails where id = ${before})`
+		? sql`and (created_at, id) < (select created_at, id from direct_emails where id = ${before})`
 		: sql``;
 	const rows = await sql<
 		{
@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ locals, url, depends }) => {
 			first_opened_at: Date | null;
 			click_count: number;
 		}[]
-	>`select id,recipient,subject,status,created_at,first_opened_at,click_count from direct_emails
+	>`select id,recipient,subject,status,created_at,first_opened_at,click_count from direct_emails where deleted_at is null
 		${boundary} order by created_at desc, id desc limit ${historyPageSize + 1}`;
 	const messages = rows.slice(0, historyPageSize);
 	return {
