@@ -85,9 +85,7 @@
 									</td><td>
 										<a
 											class="secondary"
-											href={message.status === 'draft'
-												? `/direct-emails/compose?draft=${message.id}`
-												: `/direct-emails/${message.id}`}
+											href={`/direct-emails/${message.id}`}
 											aria-label={`${message.status === 'draft' ? 'Edit' : 'View'} ${message.subject || 'email'}`}
 										>
 											{message.status === 'draft' ? 'Edit draft' : 'View'}
