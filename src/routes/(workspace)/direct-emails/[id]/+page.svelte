@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LocalDateTime from '../LocalDateTime.svelte';
 	import AppShell from '#lib/AppShell.svelte';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
@@ -38,13 +39,7 @@
 						<dd>{data.message.cc.join(', ')}</dd>{/if}
 					<dt>Date</dt>
 					<dd>
-						<time datetime={data.message.created_at.toISOString()}>
-							{new Intl.DateTimeFormat('en', {
-								dateStyle: 'medium',
-								timeStyle: 'short',
-								timeZone: 'UTC'
-							}).format(data.message.created_at)} UTC
-						</time>
+						<LocalDateTime date={data.message.created_at} />
 					</dd>
 				</dl>
 			</header>
