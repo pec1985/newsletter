@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import LocalDateTime from './LocalDateTime.svelte';
+	import Icon from '#lib/Icon.svelte';
 	import AppShell from '#lib/AppShell.svelte';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
@@ -57,7 +59,7 @@
 							<tr>
 								<th>Subject / recipient</th><th>Created</th><th>Send status</th><th>Opens</th><th>
 									Clicks
-								</th><th>Content</th>
+								</th><th>Actions</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -65,31 +67,58 @@
 									<td>
 										<strong>{message.subject || '(No subject)'}</strong><br />{message.recipient}
 									</td><td>
-										{message.created_at.toISOString().slice(0, 16).replace('T', ' ')} UTC
+										<LocalDateTime date={message.created_at} />
 									</td><td>
-										{message.status === 'draft'
-											? 'Draft'
-											: message.status === 'sent'
-												? 'Sent'
-												: message.status === 'sending'
-													? 'Awaiting confirmation'
-													: 'Send unconfirmed'}
+										{#if message.status === 'draft'}
+											<span class="badge neutral">Draft</span>
+										{:else if message.status === 'sent'}
+											<span class="badge green">Sent</span>
+										{:else if message.status === 'sending'}
+											<span class="badge">Awaiting confirmation</span>
+										{:else}
+											<span class="badge unconfirmed">Send unconfirmed</span>
+										{/if}
 									</td><td>
-										{message.status === 'draft'
-											? '—'
-											: message.first_opened_at
-												? 'Open detected'
-												: 'No open detected'}
+										{#if message.status === 'draft'}
+											—
+										{:else if message.first_opened_at}
+											<span class="badge green">Open detected</span>
+										{:else}
+											<span class="badge neutral">No open detected</span>
+										{/if}
 									</td><td>
 										{message.status === 'draft' ? '—' : message.click_count}
 									</td><td>
-										<a
-											class="secondary"
-											href={`/direct-emails/${message.id}`}
-											aria-label={`${message.status === 'draft' ? 'Edit' : 'View'} ${message.subject || 'email'}`}
-										>
-											{message.status === 'draft' ? 'Edit draft' : 'View'}
-										</a>
+										<div class="row-actions">
+											<a
+												class="secondary icon-button"
+												href={`/direct-emails/${message.id}`}
+												title={message.status === 'draft' ? 'Edit draft' : 'View email'}
+												aria-label={`${message.status === 'draft' ? 'Edit' : 'View'} ${message.subject || 'email'}`}
+											>
+												<Icon name={message.status === 'draft' ? 'edit' : 'eye'} size={18} />
+											</a>
+											<form
+												method="POST"
+												action={`/direct-emails/${message.id}?/delete`}
+												onsubmit={(event) => {
+													if (
+														!window.confirm(
+															`Delete “${message.subject || '(No subject)'}” from email history?`
+														)
+													)
+														event.preventDefault();
+												}}
+											>
+												<button
+													class="secondary icon-button"
+													title="Delete email"
+													aria-label={`Delete ${message.subject || 'email'}`}
+												>
+													<Icon name="trash" size={18} />
+												</button>
+											</form>
+										</div>
 									</td>
 								</tr>{/each}
 						</tbody>
@@ -123,5 +152,20 @@
 	}
 	td {
 		overflow-wrap: anywhere;
+	}
+	.row-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.badge.neutral {
+		background: var(--surface-muted);
+		color: var(--text-secondary);
+		border-color: var(--border);
+	}
+	.badge.unconfirmed {
+		background: var(--danger-bg);
+		color: var(--danger-text);
+		border-color: var(--danger-border);
 	}
 </style>
