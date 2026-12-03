@@ -51,6 +51,17 @@ If you run a modified version of this software as a network service, the AGPL re
 Run `bun run db:migrate` when upgrading an existing database. Use an existing Contacts API key or create one in **Settings → API keys**. In your MCP client, choose Streamable HTTP, enter `https://<your-app-host>/mcp`, and set the `Authorization` header to `Bearer <YOUR_API_KEY>`.
 
 - `create_newsletter_draft` takes a campaign `title` and optional `subject` and Markdown `body`.
-- `create_direct_email_draft` accepts optional `recipient`, `senderEmail`, comma-separated `cc`, `subject`, and Markdown `body`.
+- `create_direct_email_draft` accepts one `to` address, a `cc` list, `subject`, Markdown `body`, and an optional `senderEmail`. All fields can be filled in later. Existing clients can also use `recipient` for `to` and a comma-separated string for `cc`.
+
+Example arguments for `create_direct_email_draft`
+
+```json
+{
+	"to": "alex@example.com",
+	"cc": ["sam@example.com", "lee@example.com"],
+	"subject": "Thursday meeting",
+	"body": "Hi Alex, can we meet on Thursday?"
+}
+```
 
 Both tools return the draft ID and an editor URL. Sign in to review the draft. Direct emails can be saved with incomplete addresses and sent from the composer when ready.

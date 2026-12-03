@@ -42,12 +42,29 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		'create_direct_email_draft',
 		{
 			description:
-				'Save a direct email for review in the compose screen. Addresses can be added later.',
-			inputSchema: directDraftFields
+				'Draft a direct email with a subject, one To recipient, CC recipients, and a Markdown body for review.',
+			inputSchema: {
+				...directDraftFields,
+				to: z.string().trim().max(254).optional().describe('Primary recipient email address'),
+				recipient: directDraftFields.recipient.describe('Legacy alias for to'),
+				cc: z
+					.union([z.array(z.email().max(254)).max(49), directDraftFields.cc])
+					.optional()
+					.describe('CC email addresses as an array, or a comma-separated string')
+			}
 		},
-		async (draft) => {
+		async ({ to, recipient, cc, ...draft }) => {
+			if (to && recipient && to !== recipient)
+				return {
+					isError: true,
+					content: [{ type: 'text', text: 'Provide one primary recipient using to.' }]
+				};
 			const id = randomUUID();
-			await saveDirectDraft(id, draft);
+			await saveDirectDraft(id, {
+				...draft,
+				recipient: to || recipient,
+				cc: Array.isArray(cc) ? cc.join(', ') : (cc ?? '')
+			});
 			return created(id, `/direct-emails/${id}`);
 		}
 	);
