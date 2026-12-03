@@ -16,8 +16,9 @@ export async function createApiKey(name: unknown, userId: string) {
  values(${name.trim()},${digest(key)},${key.slice(0, 12)},${userId}) returning ${keySummaryColumns}`;
 	return { apiKey, key };
 }
-export async function authenticateApiKey(key: string) {
-	if (key.length > 200) return false;
+export async function authenticateApiKey(authorization: string | null) {
+	const key = /^Bearer (\S+)$/i.exec(authorization ?? '')?.[1];
+	if (!key || key.length > 200) return false;
 	const [found] =
 		await sql`select id from api_keys where key_hash=${digest(key)} and revoked_at is null`;
 	if (!found) return false;

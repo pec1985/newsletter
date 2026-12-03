@@ -48,7 +48,7 @@ If you run a modified version of this software as a network service, the AGPL re
 
 ## Draft MCP server
 
-Run `bun run db:migrate` when upgrading an existing database. Set `MCP_DRAFT_TOKEN` to a secret generated with `openssl rand -hex 32` in the web application's environment and restart the app. In your MCP client, choose Streamable HTTP, enter `https://<your-app-host>/mcp`, and set the `Authorization` header to `Bearer <MCP_DRAFT_TOKEN>`.
+Run `bun run db:migrate` when upgrading an existing database. Use an existing Contacts API key or create one in **Settings → API keys**. In your MCP client, choose Streamable HTTP, enter `https://<your-app-host>/mcp`, and set the `Authorization` header to `Bearer <YOUR_API_KEY>`.
 
 - `create_newsletter_draft` takes a campaign `title` and optional `subject` and Markdown `body`.
 - `create_direct_email_draft` accepts optional `recipient`, `senderEmail`, comma-separated `cc`, `subject`, and Markdown `body`.

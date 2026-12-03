@@ -2,7 +2,7 @@
 
 Manage contacts programmatically with a bearer-authenticated JSON API.
 
-Create a named key in **Settings → API keys** and send `Authorization: Bearer YOUR_API_KEY` on every request. All responses are private (`Cache-Control: no-store`). Browser sessions also work, with a same-origin requirement for writes. API keys only authorize the contacts endpoints, not settings or campaigns.
+Create a named key in **Settings → API keys** and send `Authorization: Bearer YOUR_API_KEY` on every request. All responses are private (`Cache-Control: no-store`). Browser sessions also work, with a same-origin requirement for writes. These keys also authorize newsletter and direct email draft creation through MCP.
 
 | Method | Endpoint                                    | Behavior                                                                                                   |
 | ------ | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -72,7 +72,7 @@ Integration regression (local development server required): `bun scripts/test-co
 
 ## API key management and LLM documentation
 
-**Settings → API keys** (`/settings/api-keys`) creates multiple named keys. Each key is shown in full only once, and only its SHA-256 hash and display prefix are stored. The key list shows creation, last-used, and revocation dates. Revoking a key blocks subsequent authenticated requests using that key; other keys remain active. Requests already in flight may finish. All keys currently grant full contacts CRUD access; they do not grant access to settings or key management.
+**Settings → API keys** (`/settings/api-keys`) creates multiple named keys. Each key is shown in full only once, and only its SHA-256 hash and display prefix are stored. The key list shows creation, last-used, and revocation dates. Revoking a key blocks subsequent authenticated requests using that key; other keys remain active. Requests already in flight may finish. All keys grant full contacts CRUD access and MCP draft creation. Settings and key management require a signed-in session.
 
 Management routes require an authenticated browser session and same-origin writes: `GET /api/api-keys` lists safe metadata, `POST /api/api-keys` with `{ "name": "Platform sync" }` creates a key, and `DELETE /api/api-keys/{id}` revokes one. The old single-key rotation route returns 410. Run `bun run db:migrate` on existing installs: the previous key becomes **Existing API key**, retains the same token, and is removed from the settings blob. Migration is idempotent and does not reactivate revoked keys.
 

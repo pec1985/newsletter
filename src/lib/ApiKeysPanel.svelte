@@ -89,7 +89,7 @@
 
 <section aria-label="API keys" class="api-keys">
 	<h2>API keys</h2>
-	<p>Create a named key for each integration. Each key grants access to the contacts API.</p>
+	<p>Create a named key for each integration. Each key can manage contacts and create newsletter and direct email drafts through MCP.</p>
 	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 	<form
 		onsubmit={(event) => {

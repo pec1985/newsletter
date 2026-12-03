@@ -13,8 +13,7 @@ export const contactJson = (data: unknown, status = 200) =>
 export async function authorizeContacts(request: Request, user: App.Locals['user'], url: URL) {
 	const authorization = request.headers.get('authorization');
 	if (authorization !== null) {
-		const key = /^Bearer (\S+)$/i.exec(authorization)?.[1];
-		if (!key || !(await authenticateApiKey(key)))
+		if (!(await authenticateApiKey(authorization)))
 			error(401, 'Invalid or revoked contacts API key.');
 		return;
 	}

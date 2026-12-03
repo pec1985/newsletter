@@ -1,9 +1,9 @@
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { sql } from '#lib/server/db.js';
-import { digest } from '#lib/server/security.js';
+import { authenticateApiKey } from '#lib/server/api-keys.js';
 import { directDraftFields, saveDirectDraft } from '#lib/server/direct-email-drafts.js';
 import type { RequestHandler } from './$types';
 
@@ -11,14 +11,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const origin = request.headers.get('origin');
 	if (origin !== null && origin !== (URL.parse(process.env.APP_ORIGIN || '')?.origin ?? url.origin))
 		return new Response('Invalid origin.', { status: 403 });
-	const secret = process.env.MCP_DRAFT_TOKEN;
-	const bearer = /^Bearer (\S+)$/i.exec(request.headers.get('authorization') || '')?.[1];
-	if (
-		!secret ||
-		!bearer ||
-		!timingSafeEqual(Buffer.from(digest(secret)), Buffer.from(digest(bearer)))
-	)
-		return new Response('Bearer token required.', {
+	if (!(await authenticateApiKey(request.headers.get('authorization'))))
+		return new Response('Provide an active bearer API key.', {
 			status: 401,
 			headers: { 'WWW-Authenticate': 'Bearer' }
 		});
