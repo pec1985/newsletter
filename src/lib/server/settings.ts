@@ -22,8 +22,7 @@ export async function settings(reveal = false): Promise<Record<string, string>> 
 	};
 }
 export async function saveSettings(input: Record<string, string>) {
-	const [row] = await sql`select value from settings where id = 1`;
-	const values = row?.value || {};
+	const values: Record<string, string> = {};
 	const allowed = [
 		'companyName',
 		'companyContext',
@@ -84,5 +83,5 @@ export async function saveSettings(input: Record<string, string>) {
 			throw new Error('Enter both a drafting model and a translation model.');
 		values[key] = secretKeys.includes(key) && input[key] ? encrypt(input[key]) : input[key];
 	}
-	await sql`update settings set value=${sql.json(values)} where id=1`;
+	await sql`update settings set value=value || ${sql.json(values)} where id=1`;
 }

@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { defaultCallback, endpoint } from '#lib/server/mcp-oauth.js';
 import { sql } from '#lib/server/db.js';
 import { digest, hashPassword, verifyPassword } from '#lib/server/security.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -28,10 +29,33 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		params.tab === 'team'
 			? await sql<{ username: string }[]>`select username from users order by username`
 			: [];
-	return { settingsTab: params.tab, members };
+	return {
+		settingsTab: params.tab,
+		members,
+		defaultMcpCallback: params.tab === 'api-keys' ? defaultCallback() : undefined
+	};
 };
 
 export const actions: Actions = {
+	mcpCallback: async ({ params, locals, request }) => {
+		if (params.tab !== 'api-keys') error(404);
+		if (!locals.user) error(401);
+		const value = (await request.formData()).get('callback');
+		if (typeof value !== 'string') return fail(400, { error: 'Enter a callback URL.' });
+		const callback = value.trim();
+		if (callback) {
+			try {
+				endpoint(callback);
+			} catch {
+				return fail(400, {
+					error: 'Enter an HTTPS callback URL or a loopback HTTP address.',
+					callback
+				});
+			}
+		}
+		await sql`update settings set value=value || ${sql.json({ mcpOAuthCallback: callback })} where id=1`;
+		return { callbackSaved: true };
+	},
 	addMember: async ({ params, locals, request }) => {
 		if (params.tab !== 'team') error(404);
 		if (!locals.user) redirect(303, '/login?next=%2Fsettings%2Fteam');

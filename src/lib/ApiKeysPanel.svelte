@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import type { ApiKeySummary } from '#lib/api-key.js';
 	let keys = $state<ApiKeySummary[]>([]);
@@ -87,9 +88,34 @@
 			: 'Never';
 </script>
 
+<section aria-label="MCP OAuth" class="api-keys">
+	<h2>MCP OAuth</h2>
+	<form method="POST" action="?/mcpCallback">
+		<label>
+			OAuth redirect URI<input
+				type="url"
+				name="callback"
+				value={page.form?.callback ?? page.data.config?.mcpOAuthCallback ?? ''}
+				placeholder={page.data.defaultMcpCallback || 'https://client.example/oauth/callback'}
+			/>
+		</label>
+		<button class="primary">Save redirect URI</button>
+	</form>
+	<p>
+		Paste the exact redirect URI from your MCP client’s OAuth settings.
+		{#if page.data.defaultMcpCallback}Leave blank to use the deployment setting, {page.data
+				.defaultMcpCallback}.{:else}Leave blank to disable MCP OAuth.{/if}
+	</p>
+	{#if page.form?.error}<p role="alert">{page.form.error}</p>{/if}
+	{#if page.form?.callbackSaved}<p role="status">Redirect URI setting saved.</p>{/if}
+</section>
+
 <section aria-label="API keys" class="api-keys">
 	<h2>API keys</h2>
-	<p>Create a named key for each integration. Each key can manage contacts and create newsletter and direct email drafts through MCP.</p>
+	<p>
+		Create a named key for each integration. Each key can manage contacts and create newsletter and
+		direct email drafts through MCP.
+	</p>
 	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 	<form
 		onsubmit={(event) => {

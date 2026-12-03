@@ -3,7 +3,11 @@ import { sql } from '#lib/server/db.js';
 import { digest } from '#lib/server/security.js';
 export const handle: Handle = async ({ event, resolve }) => {
 	const { request } = event;
-	if (request.method === 'POST' && event.route.id === '/unsubscribe/[token]/one-click')
+	// The token exchange authenticates the client and code without browser cookies.
+	if (
+		request.method === 'POST' &&
+		(event.route.id === '/unsubscribe/[token]/one-click' || event.route.id === '/oauth/token')
+	)
 		return resolve(event);
 	// authorizeContacts validates bearer credentials and checks Origin for session writes.
 	const contactsApi = event.route.id === '/api/contacts' || event.route.id === '/api/contacts/[id]';

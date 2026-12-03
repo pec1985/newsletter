@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { sql } from '#lib/server/db.js';
+import { metadataPath, activeConfig, scope, validAccessToken } from '#lib/server/mcp-oauth.js';
 import { authenticateApiKey } from '#lib/server/api-keys.js';
 import { directDraftFields, saveDirectDraft } from '#lib/server/direct-email-drafts.js';
 import type { RequestHandler } from './$types';
@@ -11,11 +12,19 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const origin = request.headers.get('origin');
 	if (origin !== null && origin !== (URL.parse(process.env.APP_ORIGIN || '')?.origin ?? url.origin))
 		return new Response('Invalid origin.', { status: 403 });
-	if (!(await authenticateApiKey(request.headers.get('authorization'))))
-		return new Response('Provide an active bearer API key.', {
+	const authorization = request.headers.get('authorization');
+	const access = /^Bearer (mcp_at_\S+)$/i.exec(authorization ?? '')?.[1];
+	if (!(access ? await validAccessToken(access) : await authenticateApiKey(authorization))) {
+		const config = await activeConfig();
+		return new Response('A valid bearer credential is required.', {
 			status: 401,
-			headers: { 'WWW-Authenticate': 'Bearer' }
+			headers: {
+				'WWW-Authenticate': config
+					? `Bearer resource_metadata="${config.issuer}${metadataPath}", scope="${scope}"`
+					: 'Bearer'
+			}
 		});
+	}
 
 	const server = new McpServer({ name: 'newsletter-drafts', version: '1.0.0' });
 	function created(id: string, path: string) {

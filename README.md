@@ -65,3 +65,9 @@ Example arguments for `create_direct_email_draft`
 ```
 
 Both tools return the draft ID and an editor URL. Sign in to review the draft. Direct emails can be saved with incomplete addresses and sent from the composer when ready.
+
+### Connect an MCP client with OAuth
+
+The app acts as the authorization server for its own workspace. Set `APP_ORIGIN` to the public HTTPS origin. In Settings → API keys → MCP OAuth, paste the exact redirect URI provided by your MCP client and save. Changes apply immediately. A blank field falls back to the optional deployment setting `MCP_OAUTH_REDIRECT_URI`. With neither value set, MCP OAuth is disabled. HTTP is supported for loopback development. The client ID defaults to `newsletter-mcp`. Set `MCP_OAUTH_CLIENT_SECRET` on both sides if your client requires a secret.
+
+Run `bun run db:migrate` for an existing installation and restart the app with those settings. In the client, select OAuth for the Streamable HTTP endpoint `https://YOUR_APP_HOST/mcp` and enter the registered client ID. The client discovers the endpoints automatically. Sign in with your newsletter account and approve draft creation. The authorization code flow requires S256 PKCE and grants the `drafts:write` scope for one hour. Reconnect to authorize a new token after expiry.
