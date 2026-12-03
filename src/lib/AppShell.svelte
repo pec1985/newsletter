@@ -9,6 +9,7 @@
 		title,
 		campaignHref = '',
 		step = '',
+		fillContent = false,
 		children
 	}: {
 		companyName: string;
@@ -17,6 +18,7 @@
 		title: string;
 		campaignHref?: string;
 		step?: string;
+		fillContent?: boolean;
 		children: Snippet;
 	} = $props();
 	let collapsed = $state(false);
@@ -53,7 +55,7 @@
 	);
 </script>
 
-<div class={['product-shell', { collapsed }]}>
+<div class={['product-shell', { collapsed, 'fill-content': fillContent }]}>
 	<a class="skip-link" href="#main-content">Skip to content</a>
 	<aside id="workspace-navigation" class="product-sidebar">
 		<a class="company" href="/campaigns" aria-label={`${companyName} campaigns`}>
@@ -241,6 +243,25 @@
 		min-width: 0;
 		padding-bottom: 40px;
 		outline: none;
+	}
+	.fill-content {
+		height: 100dvh;
+	}
+	.fill-content .product-main {
+		display: flex;
+		flex-direction: column;
+		padding-bottom: 0;
+	}
+	.fill-content .product-topbar {
+		flex-shrink: 0;
+	}
+	@media (max-width: 760px) {
+		.fill-content {
+			grid-template-rows: auto 1fr;
+		}
+		.fill-content .product-main {
+			grid-row: 2;
+		}
 	}
 	.product-topbar {
 		position: sticky;

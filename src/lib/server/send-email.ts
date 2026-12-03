@@ -71,7 +71,8 @@ export async function sendNewsletterEmail(
 export async function sendEmail(
 	config: Record<string, string>,
 	recipient: string,
-	content: SesMessage
+	content: SesMessage,
+	cc?: string[]
 ) {
 	const client = new SESv2Client({
 		region: config.awsRegion || 'eu-west-1',
@@ -82,7 +83,7 @@ export async function sendEmail(
 		new SendEmailCommand({
 			FromEmailAddress: senderAddress(config.senderEmail, config.senderName),
 			ReplyToAddresses: config.replyTo ? [config.replyTo] : undefined,
-			Destination: { ToAddresses: [recipient] },
+			Destination: { ToAddresses: [recipient], CcAddresses: cc?.length ? cc : undefined },
 			Content: {
 				Simple: content
 			}

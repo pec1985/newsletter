@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { emailClipboardMarkdown } from '../src/lib/paste-email';
 import { appendSignature } from '../src/lib/email-signature';
 import { directEmailContent } from '../src/lib/server/direct-email-content';
 
@@ -77,4 +78,21 @@ test('saves the signed message for viewing before adding recipient tracking', ()
 	expect(links).toEqual(['https://example.org/']);
 	expect(content.Body.Html.Data).toContain('Thanks,<br>');
 	expect(content.Body.Text.Data).toContain('Alex · Website');
+});
+
+test('rich clipboard HTML carries headings, lists and labeled links into the delivered email', () => {
+	const markdown = emailClipboardMarkdown(
+		'<h2>Updates</h2><ul><li>Read <a href="https://example.org/news">our news</a></li></ul>'
+	);
+	const { links, previewHtml, content } = directEmailContent(
+		'News',
+		markdown,
+		new URL('https://newsletter.example'),
+		'token',
+		'markdown'
+	);
+	expect(links).toEqual(['https://example.org/news']);
+	expect(previewHtml).toContain('<h2>Updates</h2>');
+	expect(previewHtml).toContain('<li>Read <a href="https://example.org/news">our news</a></li>');
+	expect(content.Body.Text.Data).toMatch(/Updates\s+• Read our news/);
 });
