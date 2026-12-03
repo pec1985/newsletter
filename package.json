@@ -57,12 +57,14 @@
 	},
 	"dependencies": {
 		"@aws-sdk/client-sesv2": "^3.1176.0",
+		"@modelcontextprotocol/sdk": "^1.32.2",
 		"dotenv": "^18.0.10",
 		"htmlparser2": "^12.0.0",
 		"linkify-it": "^6.1.0",
 		"marked": "^18.2.1",
 		"postgres": "^4.1.1",
 		"sanitize-html": "^2.18.2",
-		"turndown": "^7.2.5"
+		"turndown": "^7.2.5",
+		"zod": "^4.6.7"
 	}
 }

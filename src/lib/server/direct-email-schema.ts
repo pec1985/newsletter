@@ -7,6 +7,7 @@ export async function migrateDirectEmails() {
 		status text not null default 'sending', created_at timestamptz not null default now(),
 		first_opened_at timestamptz, click_count integer not null default 0
 	)`;
+	await sql`alter table direct_emails add column if not exists draft_body text`;
 	await sql`alter table direct_emails add column if not exists body_html text`;
 	await sql`alter table direct_emails add column if not exists sender text`;
 	await sql`alter table direct_emails add column if not exists cc text[] not null default '{}'`;

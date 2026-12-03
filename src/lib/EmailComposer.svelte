@@ -191,6 +191,7 @@
 			{#if audienceTools}{@render audienceTools()}{/if}
 		</div>
 		<textarea
+			name={recipientField ? 'body' : undefined}
 			class="body-editor"
 			aria-label="Email body"
 			placeholder="Start with a hello. Or ask the assistant for a first draft…"
@@ -198,6 +199,7 @@
 			bind:value={body}
 			{@attach attachBodyInput}></textarea>
 	{:else}
+		{#if recipientField}<input type="hidden" name="body" value={body} />{/if}
 		<div class="email-preview" style:font-size={emailFontSize(fontSize)}>
 			<div
 				class="email-preview-content"

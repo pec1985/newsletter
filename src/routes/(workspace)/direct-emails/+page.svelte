@@ -62,23 +62,35 @@
 						</thead>
 						<tbody>
 							{#each data.messages as message (message.id)}<tr>
-									<td><strong>{message.subject}</strong><br />{message.recipient}</td><td>
+									<td>
+										<strong>{message.subject || '(No subject)'}</strong><br />{message.recipient}
+									</td><td>
 										{message.created_at.toISOString().slice(0, 16).replace('T', ' ')} UTC
 									</td><td>
-										{message.status === 'sent'
-											? 'Sent'
-											: message.status === 'sending'
-												? 'Awaiting confirmation'
-												: 'Send unconfirmed'}
-									</td><td>{message.first_opened_at ? 'Open detected' : 'No open detected'}</td><td>
-										{message.click_count}
+										{message.status === 'draft'
+											? 'Draft'
+											: message.status === 'sent'
+												? 'Sent'
+												: message.status === 'sending'
+													? 'Awaiting confirmation'
+													: 'Send unconfirmed'}
+									</td><td>
+										{message.status === 'draft'
+											? '—'
+											: message.first_opened_at
+												? 'Open detected'
+												: 'No open detected'}
+									</td><td>
+										{message.status === 'draft' ? '—' : message.click_count}
 									</td><td>
 										<a
 											class="secondary"
-											href={`/direct-emails/${message.id}`}
-											aria-label={`View ${message.subject}`}
+											href={message.status === 'draft'
+												? `/direct-emails/compose?draft=${message.id}`
+												: `/direct-emails/${message.id}`}
+											aria-label={`${message.status === 'draft' ? 'Edit' : 'View'} ${message.subject || 'email'}`}
 										>
-											View
+											{message.status === 'draft' ? 'Edit draft' : 'View'}
 										</a>
 									</td>
 								</tr>{/each}
@@ -88,7 +100,7 @@
 			{:else}<p class="empty-history">
 					{data.before
 						? 'No older emails on this page.'
-						: 'Your sent emails and tracking activity will appear here.'}
+						: 'Your drafts, sent emails, and tracking activity will appear here.'}
 				</p>{/if}
 			{#if data.before || data.nextCursor}
 				<nav class="card-heading" aria-label="Email history pages">

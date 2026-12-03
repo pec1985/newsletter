@@ -45,3 +45,12 @@ Copyright (C) 2026 Pedro Enrique.
 This program is free software: you can redistribute it and/or modify it under the terms of the **GNU Affero General Public License v3.0** as published by the Free Software Foundation. See [LICENSE](LICENSE) for the full text.
 
 If you run a modified version of this software as a network service, the AGPL requires you to offer its users the corresponding source code of your modified version.
+
+## Draft MCP server
+
+Run `bun run db:migrate` when upgrading an existing database. Set `MCP_DRAFT_TOKEN` to a secret generated with `openssl rand -hex 32` in the web application's environment and restart the app. In your MCP client, choose Streamable HTTP, enter `https://<your-app-host>/mcp`, and set the `Authorization` header to `Bearer <MCP_DRAFT_TOKEN>`.
+
+- `create_newsletter_draft` takes a campaign `title` and optional `subject` and Markdown `body`.
+- `create_direct_email_draft` accepts optional `recipient`, `senderEmail`, comma-separated `cc`, `subject`, and Markdown `body`.
+
+Both tools return the draft ID and an editor URL. Sign in to review the draft. Direct emails can be saved with incomplete addresses and sent from the composer when ready.
