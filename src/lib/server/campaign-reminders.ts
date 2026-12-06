@@ -6,7 +6,7 @@ export async function sendDueReminder(send = sendNewsletterEmail) {
 	const config = await settings(true);
 	if (!config.notificationEmail) return false;
 	return sql.begin(async (tx) => {
-		const [campaign] = await tx`select id,title,scheduled_at from campaigns
+		const [campaign] = await tx`select id,title,body,scheduled_at from campaigns
 			where status='scheduled' and mode='ses' and reminder_sent_at is null
 			and scheduled_at > now() and extract(epoch from scheduled_at - now()) <= ${config.reminderHours}::numeric * 3600
 			and (reminder_retry_at is null or reminder_retry_at <= now())
@@ -19,7 +19,7 @@ export async function sendDueReminder(send = sendNewsletterEmail) {
 				email: config.notificationEmail,
 				name: '',
 				subject: `Review reminder: ${campaign.title.replace(/[\r\n]+/g, ' ')}`,
-				body: `Your campaign is scheduled to send on ${when}. Please give the content one more look while there’s still time to make changes. It will send automatically as scheduled.\n\n[Review the campaign](${review.href})`
+				body: `Your campaign is scheduled to send on ${when}. Please give the content one more look while there’s still time to make changes. It will send automatically as scheduled.\n\n[Review the campaign](${review.href})\n\n${campaign.body}`
 			});
 		} catch (error) {
 			console.error('Campaign reminder failed', campaign.id, error);
