@@ -1,4 +1,4 @@
-import { requireConfig, challenge, scope, validSecret } from '#lib/server/mcp-oauth.js';
+import { requireConfig, challenge, writeScope, validSecret } from '#lib/server/mcp-oauth.js';
 import { sql } from '#lib/server/db.js';
 import { digest, token } from '#lib/server/security.js';
 import type { RequestHandler } from './$types';
@@ -48,11 +48,16 @@ export const POST: RequestHandler = async ({ request }) => {
 		return reject('invalid_grant');
 	const access = 'mcp_at_' + token();
 	const [grant] =
-		await sql`update mcp_oauth_grants set code_hash=null, access_hash=${digest(access)}, expires_at=now()+interval '1 hour'
-	where code_hash=${digest(code)} and expires_at>now() and challenge=${challenge(verifier)} and client_id=${client} and redirect_uri=${config.callback} and resource=${config.resource} returning user_id`;
+		await sql`update mcp_oauth_grants set code_hash=null, access_hash=${digest(access)}, expires_at=case when scope is null then now()+interval '1 hour' else 'infinity'::timestamptz end
+	where code_hash=${digest(code)} and expires_at>now() and challenge=${challenge(verifier)} and client_id=${client} and redirect_uri=${config.callback} and resource=${config.resource} returning scope`;
 	if (!grant) return reject('invalid_grant');
 	return Response.json(
-		{ access_token: access, token_type: 'Bearer', expires_in: 3600, scope },
+		{
+			access_token: access,
+			token_type: 'Bearer',
+			scope: grant.scope ?? writeScope,
+			...(grant.scope === null ? { expires_in: 3600 } : {})
+		},
 		{ headers }
 	);
 };

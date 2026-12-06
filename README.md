@@ -46,12 +46,19 @@ This program is free software: you can redistribute it and/or modify it under th
 
 If you run a modified version of this software as a network service, the AGPL requires you to offer its users the corresponding source code of your modified version.
 
-## Draft MCP server
+## Newsletter MCP server
 
 Run `bun run db:migrate` when upgrading an existing database. Use an existing Contacts API key or create one in **Settings → API keys**. In your MCP client, choose Streamable HTTP, enter `https://<your-app-host>/mcp`, and set the `Authorization` header to `Bearer <YOUR_API_KEY>`.
 
 - `create_newsletter_draft` takes a campaign `title` and optional `subject` and Markdown `body`.
 - `create_direct_email_draft` accepts one `to` address, a `cc` list, `subject`, Markdown `body`, and an optional `senderEmail`. All fields can be filled in later. Existing clients can also use `recipient` for `to` and a comma-separated string for `cc`.
+- `search_newsletters` and `search_direct_emails` search subjects and bodies. Newsletter search also matches titles. Direct email search also matches sender, recipient and CC. Both accept optional `query` and `status` filters.
+- `get_newsletter` and `get_direct_email` take an `id` from a search or list result. Newsletters include the original Markdown and source language. Direct emails include the stored Markdown and HTML preview when available. Older sent emails may have only HTML or no saved body.
+- `list_upcoming_newsletters` returns drafts and scheduled campaigns in planned send order, with undated drafts last. `list_upcoming_direct_emails` returns unsent drafts, newest first. Direct emails have no scheduled send time.
+- `get_newsletter_analytics` takes a campaign `id` and returns delivery totals and a breakdown by language. Metrics include total deliveries, sent, pending, failed, suppressed, unique opens, and attributed unsubscribes. The open rate is the percentage of sent deliveries with a tracked open and is null when there are no sends.
+- `list_newsletter_analytics` returns the same totals and open rate for each campaign, newest created first. Set `mode` to `ses` for production sends or `local` for simulations. An optional `status` filter selects a campaign status such as `sent` or `attention`. Both analytics tools use the existing `emails:read` permission.
+
+All search and list tools accept `limit` (1–100, default 25) and `offset`. Pass the returned `nextOffset` as `offset` to continue until it is null.
 
 Example arguments for `create_direct_email_draft`
 
@@ -64,10 +71,12 @@ Example arguments for `create_direct_email_draft`
 }
 ```
 
-Both tools return the draft ID and an editor URL. Sign in to review the draft. Direct emails can be saved with incomplete addresses and sent from the composer when ready.
+Both draft creation tools return the draft ID and an editor URL. Sign in to review the draft. Direct emails can be saved with incomplete addresses and sent from the composer when ready.
 
 ### Connect an MCP client with OAuth
 
 The app acts as the authorization server for its own workspace. Set `APP_ORIGIN` to the public HTTPS origin. In Settings → API keys → MCP OAuth, paste the exact redirect URI provided by your MCP client and save. Changes apply immediately. A blank field falls back to the optional deployment setting `MCP_OAUTH_REDIRECT_URI`. With neither value set, MCP OAuth is disabled. HTTP is supported for loopback development. The client ID defaults to `newsletter-mcp`. Set `MCP_OAUTH_CLIENT_SECRET` on both sides if your client requires a secret.
 
-Run `bun run db:migrate` for an existing installation and restart the app with those settings. In the client, select OAuth for the Streamable HTTP endpoint `https://YOUR_APP_HOST/mcp` and enter the registered client ID. The client discovers the endpoints automatically. Sign in with your newsletter account and approve draft creation. The authorization code flow requires S256 PKCE and grants the `drafts:write` scope for one hour. Reconnect to authorize a new token after expiry.
+Run `bun run db:migrate` for an existing installation and restart the app with those settings. In the client, select OAuth for the Streamable HTTP endpoint `https://YOUR_APP_HOST/mcp` and enter the registered client ID. The client discovers the endpoints automatically. Sign in with your newsletter account and approve the requested permissions. The S256 PKCE authorization code is single-use and expires after five minutes. Newly approved access tokens have no expiry. The default permissions are `emails:read` and `drafts:write`. A client can request either scope separately.
+
+After upgrading, reconnect once to approve persistent access and email reads. Earlier grants retain their original scope and expiry. To revoke OAuth access for a client, a database administrator can delete its rows from `mcp_oauth_grants` by `client_id`. API keys can still be revoked individually in Settings.

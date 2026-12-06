@@ -117,10 +117,10 @@ export const actions = {
 			? `${config.senderName.trim()} <${senderEmail}>`
 			: senderEmail;
 		const [claimed] =
-			await sql`insert into direct_emails (id,token,recipient,cc,subject,links,body_html,sender)
-			values (${id},${trackingToken},${recipient},${copies},${subject},${links},${previewHtml},${sender}) on conflict (id) do update set
+			await sql`insert into direct_emails (id,token,recipient,cc,subject,links,body_html,sender,draft_body)
+			values (${id},${trackingToken},${recipient},${copies},${subject},${links},${previewHtml},${sender},${body}) on conflict (id) do update set
 			status='sending',token=excluded.token,recipient=excluded.recipient,cc=excluded.cc,
-			subject=excluded.subject,links=excluded.links,body_html=excluded.body_html,sender=excluded.sender,draft_body=null
+			subject=excluded.subject,links=excluded.links,body_html=excluded.body_html,sender=excluded.sender,draft_body=excluded.draft_body
 			where direct_emails.status='draft' and direct_emails.deleted_at is null returning id`;
 		if (!claimed) {
 			const [existing] = await sql`select status from direct_emails where id=${id}`;
