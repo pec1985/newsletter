@@ -7,4 +7,5 @@ export async function migrateMcpOAuth() {
 		user_id uuid not null references users(id) on delete cascade, expires_at timestamptz not null,
 		check ((code_hash is null) <> (access_hash is null))
 	)`;
+	await sql`alter table mcp_oauth_grants add column if not exists scope text`;
 }

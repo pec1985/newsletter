@@ -3,7 +3,16 @@ import { error } from '@sveltejs/kit';
 import { sql } from './db';
 import { digest } from './security';
 
-export const scope = 'drafts:write';
+export const writeScope = 'drafts:write';
+export const readScope = 'emails:read';
+export const scopes = [writeScope, readScope];
+export const defaultScope = scopes.join(' ');
+
+export function requestedScope(value: string | null) {
+	const requested = (value ?? defaultScope).split(' ');
+	if (requested.some((item) => !scopes.includes(item))) return null;
+	return scopes.filter((item) => requested.includes(item)).join(' ');
+}
 export const metadataPath = '/.well-known/oauth-protected-resource/mcp';
 
 export function endpoint(value: string) {
@@ -47,10 +56,10 @@ export function validSecret(value: string, expected: string) {
 export function challenge(verifier: string) {
 	return createHash('sha256').update(verifier).digest('base64url');
 }
-export async function validAccessToken(value: string) {
+export async function accessTokenScope(value: string) {
 	const config = await activeConfig();
-	if (!config || !/^mcp_at_[a-f0-9]{64}$/.test(value)) return false;
+	if (!config || !/^mcp_at_[a-f0-9]{64}$/.test(value)) return null;
 	const [grant] =
-		await sql`select 1 from mcp_oauth_grants where access_hash=${digest(value)} and expires_at>now() and resource=${config.resource} and client_id=${config.client} and redirect_uri=${config.callback}`;
-	return Boolean(grant);
+		await sql`select coalesce(scope, 'drafts:write') as scope from mcp_oauth_grants where access_hash=${digest(value)} and expires_at>now() and resource=${config.resource} and client_id=${config.client} and redirect_uri=${config.callback}`;
+	return grant ? String(grant.scope) : null;
 }

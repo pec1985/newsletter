@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { challenge, oauthConfig } from '../src/lib/server/mcp-oauth';
+import { challenge, oauthConfig, requestedScope } from '../src/lib/server/mcp-oauth';
 
 const settings = ['APP_ORIGIN', 'MCP_OAUTH_REDIRECT_URI', 'MCP_OAUTH_CLIENT_SECRET'] as const;
 const previous = new Map<string, string | undefined>();
@@ -37,4 +37,13 @@ test('PKCE matches the RFC 7636 S256 example', () => {
 	expect(challenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe(
 		'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
 	);
+});
+
+test('MCP consent preserves explicitly requested permissions and rejects unknown scopes', () => {
+	expect(requestedScope(null)).toBe('drafts:write emails:read');
+	expect(requestedScope('emails:read')).toBe('emails:read');
+	expect(requestedScope('drafts:write')).toBe('drafts:write');
+	expect(requestedScope('emails:read drafts:write')).toBe('drafts:write emails:read');
+	expect(requestedScope('emails:read emails:send')).toBeNull();
+	expect(requestedScope('')).toBeNull();
 });

@@ -1,6 +1,4 @@
-export type DeliverySummary = {
-	campaign_id: string;
-	locale: string;
+export type DeliveryCounts = {
 	total: number;
 	sent: number;
 	pending: number;
@@ -9,7 +7,8 @@ export type DeliverySummary = {
 	opened: number;
 	unsubscribed: number;
 };
-export function summarizeDeliveries(rows: DeliverySummary[]) {
+export type DeliverySummary = DeliveryCounts & { campaign_id: string; locale: string };
+export function summarizeDeliveries(rows: DeliveryCounts[]) {
 	return rows.reduce(
 		(sum, row) => ({
 			total: sum.total + row.total,
