@@ -1,35 +1,38 @@
 import { error, redirect } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.js';
+import { directEmailId } from '#lib/server/direct-email-drafts.js';
+import { conversations, type Conversation } from '#lib/server/direct-conversations.js';
 import type { PageServerLoad } from './$types';
 
-const historyPageSize = 20;
-
+const filters = ['All', 'Drafts ready', 'Awaiting reply', 'Follow-up due', 'Replied'];
 export const load: PageServerLoad = async ({ locals, url, depends }) => {
 	if (!locals.user) redirect(303, '/login?next=/direct-emails');
 	depends('app:direct-email-history');
 	const before = url.searchParams.get('before');
-	if (before !== null && !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(before))
-		error(400, 'Invalid email history cursor.');
-	// Resolve the cursor in Postgres to retain the full timestamp precision.
+	if (before !== null && !directEmailId.test(before)) error(400, 'Invalid email history cursor.');
+	const filter = url.searchParams.get('filter') || 'All';
+	if (!filters.includes(filter)) error(400, 'Invalid filter.');
 	const boundary = before
-		? sql`and (created_at, id) < (select created_at, id from direct_emails where id = ${before})`
+		? sql`and (created_at,id)<(select created_at,id from direct_emails where id=${before})`
 		: sql``;
-	const rows = await sql<
-		{
-			id: string;
-			recipient: string;
-			subject: string;
-			status: string;
-			created_at: Date;
-			first_opened_at: Date | null;
-			click_count: number;
-		}[]
-	>`select id,recipient,subject,status,created_at,first_opened_at,click_count from direct_emails where deleted_at is null
-		${boundary} order by created_at desc, id desc limit ${historyPageSize + 1}`;
-	const messages = rows.slice(0, historyPageSize);
+	const states = (name: string) =>
+		name === 'Drafts ready' ? ['Draft', 'Follow-up draft ready'] : [name];
+	const rows = await sql<Conversation[]>`select * from (${conversations}) c where true
+		${filter === 'All' ? sql`` : sql`and state in ${sql(states(filter))}`} ${boundary}
+		order by created_at desc,id desc limit 21`;
+	const counts =
+		await sql`select state,count(*)::int as total from (${conversations}) c group by state`;
 	return {
-		messages,
+		messages: rows.slice(0, 20),
 		before,
-		nextCursor: rows.length > historyPageSize ? messages[historyPageSize - 1].id : null
+		nextCursor: rows.length > 20 ? rows[19].id : null,
+		filter,
+		filters: filters.map((name) => ({
+			name,
+			count: counts.reduce(
+				(sum, c) => sum + (name === 'All' || states(name).includes(c.state) ? c.total : 0),
+				0
+			)
+		}))
 	};
 };

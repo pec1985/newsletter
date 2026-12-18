@@ -7,6 +7,7 @@ A self-hostable, AI-assisted newsletter workspace. Draft campaigns in Markdown, 
 - **Markdown campaign editor** with `{{name}}` personalization and sanitized HTML / plain-text previews.
 - **Per-locale translation** using any OpenAI-compatible model, with per-language review and approval before anything is sent.
 - **Immutable, signed language versions** — send immediately or schedule for a future time in your own timezone.
+- **[Direct emails](docs/direct-emails.md)** with optional Gmail OAuth, reply tracking and five-day follow-up drafts.
 - **AWS SES delivery** through a background worker, with open tracking and RFC 8058 one-click unsubscribe headers.
 - **Contacts management** with a bulk JSON API (up to 20,000 contacts per import), consent handling, and revocable bearer keys.
 - **Retrieval-augmented drafting** from an uploaded knowledge base, embedded with pgvector.

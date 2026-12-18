@@ -8,6 +8,7 @@ export const settingsLinks = [
 	{ id: 'team', icon: 'users', label: 'Team members' },
 	{ id: 'sender', icon: 'mail', label: 'Sender & signature' },
 	{ id: 'ai', icon: 'spark', label: 'AI engine' },
+	{ id: 'gmail', icon: 'mail', label: 'Gmail' },
 	{ id: 'delivery', icon: 'send', label: 'Email delivery' },
 	{ id: 'images', icon: 'image', label: 'Image storage' },
 	{ id: 'api-keys', icon: 'key', label: 'API keys' },

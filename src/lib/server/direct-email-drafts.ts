@@ -21,6 +21,6 @@ export async function saveDirectDraft(id: string, draft: z.output<typeof directD
 		values (${id},${token()},'draft',${recipient},${senderEmail},${copies},${subject},${body},'{}')
 		on conflict (id) do update set recipient=excluded.recipient,sender=excluded.sender,
 			cc=excluded.cc,subject=excluded.subject,draft_body=excluded.draft_body
-		where direct_emails.status='draft' and direct_emails.deleted_at is null returning id`;
+		where direct_emails.follow_up_of is null and direct_emails.status='draft' and direct_emails.deleted_at is null returning id`;
 	return Boolean(saved);
 }

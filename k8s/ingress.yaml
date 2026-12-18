@@ -5,8 +5,8 @@ metadata:
   namespace: ${NAMESPACE}
   annotations:
     cert-manager.io/cluster-issuer: ${CLUSTER_ISSUER}
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    nginx.ingress.kubernetes.io/proxy-body-size: "12m"
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+    nginx.ingress.kubernetes.io/proxy-body-size: '12m'
 spec:
   ingressClassName: ${INGRESS_CLASS}
   tls:

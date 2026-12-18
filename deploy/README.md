@@ -21,6 +21,8 @@ Supply these environment variables at runtime through your deployment's secret/c
 | `APP_ORIGIN`              | Public HTTPS URL, such as `https://newsletter.example.com`, used in email links                                       |
 | `ORIGIN`                  | Same public URL; tells the Node server its origin so CSRF checks and cookies do not depend on proxy-forwarded headers |
 
+Optional `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` enable [Gmail for direct emails](../docs/direct-emails.md). Supply both to the web and delivery worker containers.
+
 Keep the encryption key backed up; replacing it makes existing integration credentials unreadable. The image runs as UID/GID 1000, supports a read-only root filesystem, and defaults to `HOST=0.0.0.0`, `PORT=3000`, `BODY_SIZE_LIMIT=17M` (the contacts API accepts 16 MB bodies and knowledge uploads 10 MB), and `SHUTDOWN_TIMEOUT=30`.
 
 Terminate HTTPS at your reverse proxy and set `ORIGIN` explicitly. Without it the server derives its origin from the forwarded Host header, and a misconfigured proxy silently breaks CSRF checks and login cookies. SvelteKit 3's Node adapter assumes HTTPS by default; for local HTTP testing, set `PROTOCOL_HEADER=x-forwarded-proto` and send `X-Forwarded-Proto: http`. Only trust headers overwritten by your proxy. If setting `ADDRESS_HEADER=x-forwarded-for`, configure `XFF_DEPTH` for the actual proxy chain; otherwise login throttling sees the proxy IP. Allow at least 17 MiB request bodies at the proxy.

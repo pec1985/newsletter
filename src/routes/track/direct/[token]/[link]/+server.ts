@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { sql } from '#lib/server/db.js';
+import { sql } from '../../../../../lib/server/db';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params }) => {
