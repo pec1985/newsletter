@@ -122,11 +122,13 @@
 											</a>
 											<form
 												method="POST"
-												action={`/direct-emails/${message.id}?/delete`}
+												action={`/direct-emails/${message.id}?/${message.status === 'draft' ? 'deleteDraft' : 'delete'}`}
 												onsubmit={(event) => {
 													if (
 														!window.confirm(
-															`Delete “${message.subject || '(No subject)'}” and all its follow-ups?`
+															message.status === 'draft'
+																? `Delete draft “${message.subject || '(No subject)'}”?`
+																: `Delete “${message.subject || '(No subject)'}” and all its follow-ups?`
 														)
 													)
 														event.preventDefault();
@@ -134,8 +136,8 @@
 											>
 												<button
 													class="secondary icon-button"
-													title="Delete email"
-													aria-label={`Delete ${message.subject || 'email'}`}
+													title={message.status === 'draft' ? 'Delete draft' : 'Delete email'}
+													aria-label={`Delete ${message.status === 'draft' ? 'draft ' : ''}${message.subject || 'email'}`}
 												>
 													<Icon name="trash" size={18} />
 												</button>

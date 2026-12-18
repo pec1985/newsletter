@@ -37,7 +37,7 @@
 		form?.senderEmail ?? (account || draft?.senderEmail || config.senderEmail) ?? ''
 	);
 	let cc = $derived(form?.cc ?? draft?.cc ?? '');
-	let submitting = $state<'save' | 'send' | null>(null);
+	let submitting = $state<'save' | 'send' | 'delete' | null>(null);
 	let subject = $derived(form?.subject ?? draft?.subject ?? '');
 	let body = $derived(form?.body ?? draft?.body ?? '');
 	let pending = $state(false);
@@ -103,7 +103,8 @@
 
 <form
 	use:enhance={({ action }) => {
-		submitting = action.search === '?/save' ? 'save' : 'send';
+		submitting =
+			action.search === '?/deleteDraft' ? 'delete' : action.search === '?/save' ? 'save' : 'send';
 		return async ({ update }) => {
 			try {
 				await update();
@@ -150,6 +151,21 @@
 				>
 					{submitting === 'save' ? 'Saving…' : 'Save draft'}
 				</button>
+				{#if draft && revision === undefined && !unconfirmed && !form?.unconfirmed}
+					<button
+						type="submit"
+						class="secondary"
+						formaction={`/direct-emails/${submissionId}?/deleteDraft`}
+						formnovalidate
+						disabled={pending || !!submitting}
+						onclick={(event) => {
+							if (!window.confirm('Delete this draft and any unsaved changes?'))
+								event.preventDefault();
+						}}
+					>
+						<Icon name="trash" size={16} />{submitting === 'delete' ? 'Deleting…' : 'Delete draft'}
+					</button>
+				{/if}
 			</div>
 		{/snippet}
 	</EmailComposer>

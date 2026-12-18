@@ -1,6 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.js';
-import { directEmailId, directDraftSchema, draftVersion } from '#lib/server/direct-email-drafts.js';
+import {
+	deleteDirectDraft,
+	directEmailId,
+	directDraftSchema,
+	draftVersion
+} from '#lib/server/direct-email-drafts.js';
 import { conversations, type Conversation } from '#lib/server/direct-conversations.js';
 import { stopFollowUps, undoReply, dismissFollowUps } from '#lib/server/direct-replies.js';
 import { createFollowUp, senderEmail } from '#lib/server/direct-follow-ups.js';
@@ -123,6 +128,12 @@ export const actions = {
 			redirect(303, '/direct-emails/' + id + '#draft');
 		} else error(400);
 		redirect(303, '/direct-emails/' + id);
+	},
+	deleteDraft: async ({ locals, params }) => {
+		const id = requireMessage(locals, params.id);
+		if (!(await deleteDirectDraft(id)))
+			error(409, 'This draft is no longer available. Check email history.');
+		redirect(303, '/direct-emails#history');
 	},
 	delete: async ({ locals, params }) => {
 		const id = requireMessage(locals, params.id);
