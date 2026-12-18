@@ -40,3 +40,10 @@ export async function saveDirectDraft(id: string, draft: z.output<typeof directD
 		where direct_emails.follow_up_of is null and direct_emails.status='draft' and direct_emails.deleted_at is null returning id`;
 	return Boolean(saved);
 }
+
+export async function deleteDirectDraft(id: string) {
+	const [deleted] = await sql`update direct_emails set deleted_at=now()
+			where id=${id} and follow_up_of is null and status='draft' and deleted_at is null
+			returning id`;
+	return Boolean(deleted);
+}

@@ -9,6 +9,7 @@ import { conversations } from '../../src/lib/server/direct-conversations';
 import { connect } from '../../src/lib/server/gmail';
 import { syncGmail } from '../../src/lib/server/gmail-sync';
 import { sendDirect } from '../../src/lib/server/send-direct';
+import { deleteDirectDraft } from '../../src/lib/server/direct-email-drafts';
 import { GET as open } from '../../src/routes/track/direct/[token]/+server';
 import { GET as click } from '../../src/routes/track/direct/[token]/[link]/+server';
 
@@ -263,6 +264,17 @@ try {
 	assert.equal(notices.length, 3);
 	assert.match(notices[1], /Check your inbox/);
 	assert.equal((await sql`select id from direct_emails where status='draft'`).length, 0);
+
+	const [saved] = await sql`insert into direct_emails(id,token,status,recipient,subject,links)
+		values(gen_random_uuid(),'discard','draft',${recipient},'Discard me','{}') returning id`;
+	assert(await deleteDirectDraft(saved.id));
+	assert.equal((await sql`select id from (${conversations}) c where id=${saved.id}`).length, 0);
+	assert.equal(await deleteDirectDraft(saved.id), false);
+	assert.equal(await deleteDirectDraft(old.id), false);
+	assert.equal(
+		(await sql`select deleted_at from direct_emails where id=${old.id}`)[0].deleted_at,
+		null
+	);
 } finally {
 	await sql`drop schema ${sql(schema)} cascade`;
 	await sql.end();
