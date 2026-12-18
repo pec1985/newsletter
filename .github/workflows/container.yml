@@ -72,6 +72,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           provenance: true
           sbom: true
+          # Recheck Debian updates even when the pinned base image is unchanged.
+          no-cache-filters: runtime
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Boot check
@@ -79,7 +81,7 @@ jobs:
           docker run -d --name boot-check -p 3000:3000 \
             -e DATABASE_URL=postgres://unused:unused@127.0.0.1:5432/unused \
             newsletter:scan
-          for i in $(seq 1 20); do
+          for _ in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:3000/health/live; then exit 0; fi
             sleep 1
           done
