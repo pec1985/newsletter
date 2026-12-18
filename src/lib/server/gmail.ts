@@ -1,4 +1,3 @@
-import { redirect } from '@sveltejs/kit';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Message } from '@aws-sdk/client-sesv2';
@@ -14,8 +13,8 @@ export const configured = () =>
 		process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.APP_ORIGIN
 	);
 const callback = () => new URL('/api/gmail/callback', process.env.APP_ORIGIN).href;
-export function redirectToGoogle(state: string, verifier: string) {
-	const location =
+export function googleAuthorizationUrl(state: string, verifier: string) {
+	return (
 		'https://accounts.google.com/o/oauth2/v2/auth?' +
 		new URLSearchParams({
 			client_id: process.env.GOOGLE_CLIENT_ID!,
@@ -27,8 +26,8 @@ export function redirectToGoogle(state: string, verifier: string) {
 			state,
 			code_challenge_method: 'S256',
 			code_challenge: createHash('sha256').update(verifier).digest('base64url')
-		});
-	redirect(303, location, { external: ['https://accounts.google.com'] });
+		})
+	);
 }
 export class GoogleError extends Error {
 	constructor(public status: number) {

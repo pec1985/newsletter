@@ -1,4 +1,5 @@
-import { configured, gmailStatus, redirectToGoogle } from '#lib/server/gmail.js';
+import { redirectToGoogle } from '#lib/server/gmail-redirect.js';
+import { configured, gmailStatus } from '#lib/server/gmail.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { defaultCallback, endpoint } from '#lib/server/mcp-oauth.js';
 import { sql } from '#lib/server/db.js';

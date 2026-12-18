@@ -1,5 +1,6 @@
+import { redirectToGoogle } from '../src/lib/server/gmail-redirect';
 import { test, expect, spyOn } from 'bun:test';
-import { Gmail, redirectToGoogle, type Metadata } from '../src/lib/server/gmail';
+import { Gmail, type Metadata } from '../src/lib/server/gmail';
 import { isRedirect } from '@sveltejs/kit';
 import { classify } from '../src/lib/server/gmail-sync';
 import { encrypt } from '../src/lib/server/security';

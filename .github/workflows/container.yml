@@ -76,6 +76,8 @@ jobs:
           no-cache-filters: runtime
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Check follow-up worker imports with production dependencies
+        run: docker run --rm --network none newsletter:scan bun --no-install src/lib/server/direct-follow-ups.ts
       - name: Boot check
         run: |
           docker run -d --name boot-check -p 3000:3000 \
