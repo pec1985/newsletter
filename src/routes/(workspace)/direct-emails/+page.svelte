@@ -25,6 +25,13 @@
 			document.removeEventListener('visibilitychange', refresh);
 		};
 	});
+	function history(filter: string, cursor?: string | null) {
+		return (
+			'/direct-emails?' +
+			new URLSearchParams({ filter, ...(cursor ? { before: cursor } : {}) }) +
+			'#history'
+		);
+	}
 </script>
 
 <svelte:head><title>Direct emails · Postscript</title></svelte:head>
@@ -43,21 +50,28 @@
 	<div class="direct-content">
 		<section class="card" id="history">
 			<header class="card-heading">
-				<h2>Email history</h2>
-				<a
-					class="secondary"
-					data-sveltekit-reload
-					href={data.before ? `?before=${data.before}#history` : '/direct-emails#history'}
-				>
+				<h2>Conversations</h2>
+				<a class="secondary" data-sveltekit-reload href={history(data.filter, data.before)}>
 					Refresh activity
 				</a>
 			</header>
+			<nav class="filters" aria-label="Conversation filters">
+				{#each data.filters as filter (filter.name)}
+					<a
+						class={filter.name === data.filter ? 'primary' : 'secondary'}
+						aria-current={filter.name === data.filter ? 'page' : undefined}
+						href={history(filter.name)}
+					>
+						{filter.name} · {filter.count}
+					</a>
+				{/each}
+			</nav>
 			{#if data.messages.length}
 				<div class="table-wrap">
 					<table>
 						<thead>
 							<tr>
-								<th>Subject / recipient</th><th>Created</th><th>Send status</th><th>Opens</th><th>
+								<th>Subject / recipient</th><th>Date</th><th>Conversation</th><th>Opens</th><th>
 									Clicks
 								</th><th>Actions</th>
 							</tr>
@@ -65,24 +79,32 @@
 						<tbody>
 							{#each data.messages as message (message.id)}<tr>
 									<td>
-										<strong>{message.subject || '(No subject)'}</strong><br />{message.recipient}
+										<a class="subject" href={`/direct-emails/${message.id}`}>
+											<strong>{message.subject || '(No subject)'}</strong>
+										</a><br />{message.recipient}
 									</td><td>
-										<LocalDateTime date={message.created_at} />
+										<LocalDateTime date={message.sent_at ?? message.created_at} />
 									</td><td>
-										{#if message.status === 'draft'}
-											<span class="badge neutral">Draft</span>
-										{:else if message.status === 'sent'}
-											<span class="badge green">Sent</span>
-										{:else if message.status === 'sending'}
-											<span class="badge">Awaiting confirmation</span>
-										{:else}
-											<span class="badge unconfirmed">Send unconfirmed</span>
-										{/if}
+										<span
+											class:green={message.state === 'Replied'}
+											class:ready={message.state === 'Follow-up draft ready'}
+											class="badge"
+										>
+											{message.state}
+										</span>
+										{#if message.status !== 'draft'}<br /><small>
+												{message.status === 'sent'
+													? 'Sent'
+													: message.status === 'sending'
+														? 'Awaiting confirmation'
+														: 'Send unconfirmed'}
+											</small>{/if}
+										{#if message.candidate_at}<br /><small>Possible reply · Review</small>{/if}
 									</td><td>
 										{#if message.status === 'draft'}
 											—
 										{:else if message.first_opened_at}
-											<span class="badge green">Open detected</span>
+											<span class="badge green">{message.open_count} detected</span>
 										{:else}
 											<span class="badge neutral">No open detected</span>
 										{/if}
@@ -104,7 +126,7 @@
 												onsubmit={(event) => {
 													if (
 														!window.confirm(
-															`Delete “${message.subject || '(No subject)'}” from email history?`
+															`Delete “${message.subject || '(No subject)'}” and all its follow-ups?`
 														)
 													)
 														event.preventDefault();
@@ -131,8 +153,8 @@
 				</p>{/if}
 			{#if data.before || data.nextCursor}
 				<nav class="card-heading" aria-label="Email history pages">
-					{#if data.before}<a class="secondary" href="/direct-emails#history">Newest emails</a>{/if}
-					{#if data.nextCursor}<a class="secondary" href={`?before=${data.nextCursor}#history`}>
+					{#if data.before}<a class="secondary" href={history(data.filter)}>Newest emails</a>{/if}
+					{#if data.nextCursor}<a class="secondary" href={history(data.filter, data.nextCursor)}>
 							Older emails
 						</a>{/if}
 				</nav>
@@ -142,6 +164,25 @@
 </AppShell>
 
 <style>
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 0 20px 16px;
+	}
+	.subject {
+		color: inherit;
+		text-decoration: none;
+	}
+	.subject:hover {
+		text-decoration: underline;
+	}
+	.ready {
+		background: #e8e4ff;
+		color: #47289c;
+		border: 1px solid #c9bcff;
+	}
+
 	.direct-content {
 		display: grid;
 		gap: 24px;
@@ -162,10 +203,5 @@
 		background: var(--surface-muted);
 		color: var(--text-secondary);
 		border-color: var(--border);
-	}
-	.badge.unconfirmed {
-		background: var(--danger-bg);
-		color: var(--danger-text);
-		border-color: var(--danger-border);
 	}
 </style>

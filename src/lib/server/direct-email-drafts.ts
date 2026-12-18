@@ -13,6 +13,22 @@ export const directDraftFields = {
 export const directDraftSchema = z.object(directDraftFields);
 export const directEmailId = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
+export type DraftVersion = { id: string; revision: number };
+
+export function draftVersion(form: FormData): DraftVersion | null {
+	const id = form.get('submissionId');
+	const revision = form.get('revision');
+	if (
+		typeof id !== 'string' ||
+		!directEmailId.test(id) ||
+		typeof revision !== 'string' ||
+		!/^\d+$/.test(revision) ||
+		Number(revision) > 2147483647
+	)
+		return null;
+	return { id, revision: Number(revision) };
+}
+
 export async function saveDirectDraft(id: string, draft: z.output<typeof directDraftSchema>) {
 	const { recipient, senderEmail, cc, subject, body } = draft;
 	const copies = cc ? cc.split(',').map((address) => address.trim()) : [];
@@ -21,6 +37,6 @@ export async function saveDirectDraft(id: string, draft: z.output<typeof directD
 		values (${id},${token()},'draft',${recipient},${senderEmail},${copies},${subject},${body},'{}')
 		on conflict (id) do update set recipient=excluded.recipient,sender=excluded.sender,
 			cc=excluded.cc,subject=excluded.subject,draft_body=excluded.draft_body
-		where direct_emails.status='draft' and direct_emails.deleted_at is null returning id`;
+		where direct_emails.follow_up_of is null and direct_emails.status='draft' and direct_emails.deleted_at is null returning id`;
 	return Boolean(saved);
 }

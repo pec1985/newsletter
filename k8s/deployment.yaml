@@ -65,7 +65,7 @@ spec:
         - name: email-worker
           image: ${IMAGE}
           imagePullPolicy: Always
-          command: ["bun", "scripts/worker.ts"]
+          command: ['bun', 'scripts/worker.ts']
           envFrom:
             - secretRef:
                 name: newsletter-env

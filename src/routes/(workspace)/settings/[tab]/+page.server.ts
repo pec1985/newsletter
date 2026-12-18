@@ -1,7 +1,8 @@
+import { authorize, configured, gmailStatus } from '#lib/server/gmail.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { defaultCallback, endpoint } from '#lib/server/mcp-oauth.js';
 import { sql } from '#lib/server/db.js';
-import { digest, hashPassword, verifyPassword } from '#lib/server/security.js';
+import { digest, hashPassword, verifyPassword, token } from '#lib/server/security.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const credentialAttempts = new Map<string, { count: number; reset: number }>();
@@ -19,6 +20,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			'ai',
 			'sender',
 			'delivery',
+			'gmail',
 			'images',
 			'api-keys',
 			'api-docs'
@@ -31,12 +33,34 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			: [];
 	return {
 		settingsTab: params.tab,
+		googleConfigured: configured(),
+		gmail: params.tab === 'gmail' ? await gmailStatus() : null,
 		members,
 		defaultMcpCallback: params.tab === 'api-keys' ? defaultCallback() : undefined
 	};
 };
 
 export const actions: Actions = {
+	google: async ({ locals, params, cookies, request }) => {
+		if (!locals.user || params.tab !== 'gmail') error(403);
+		const intent = (await request.formData()).get('intent');
+		if (intent === 'disconnect') {
+			await sql`delete from gmail_connection`;
+		} else if (intent === 'reconcile') {
+			await sql`update gmail_connection set reconcile_at=now(),scan_failed=false where reconcile_at is null`;
+		} else if (intent === 'connect' && configured()) {
+			const verifier = token();
+			cookies.set('google_verifier', verifier, {
+				path: '/api/gmail/callback',
+				maxAge: 600,
+				httpOnly: true,
+				sameSite: 'lax',
+				secure: process.env.APP_ORIGIN?.startsWith('https:')
+			});
+			redirect(303, authorize(digest(verifier + cookies.get('session')), verifier));
+		}
+		redirect(303, '/settings/gmail');
+	},
 	mcpCallback: async ({ params, locals, request }) => {
 		if (params.tab !== 'api-keys') error(404);
 		if (!locals.user) error(401);

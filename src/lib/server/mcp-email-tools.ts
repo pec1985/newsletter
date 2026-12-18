@@ -45,13 +45,13 @@ function message(row: Record<string, unknown> | undefined) {
 
 export function registerEmailReadTools(server: McpServer) {
 	const campaigns = sql`id,title,subject,status,source_locale,planned_day::text,scheduled_at,created_at,sent_at`;
-	const direct = sql`id,sender,recipient,cc,subject,status,created_at`;
+	const direct = sql`id,sender,recipient,cc,subject,status,created_at,sent_at,replied_at,reply_source,follow_up_of,coalesce(follow_up_of,id) as conversation_id,provider,open_count,click_count,dismissed_at`;
 
 	server.registerTool(
 		'search_newsletters',
 		{
 			description:
-				'Search newsletter titles, subjects and original Markdown across all statuses. Omit query to browse history. Use nextOffset for the next page.',
+				'Search newsletter titles, subjects and original Markdown across all statuses. Each result includes conversation_id for grouping follow-ups. Omit query to browse history. Use nextOffset for the next page.',
 			inputSchema: search,
 			annotations: readOnly
 		},
@@ -164,7 +164,7 @@ export function registerEmailReadTools(server: McpServer) {
 		'search_direct_emails',
 		{
 			description:
-				'Search direct email subjects, stored bodies and From, To and CC addresses. Omit query to browse history. Use nextOffset for the next page.',
+				'Search direct email subjects, stored bodies and From, To and CC addresses. Each result includes conversation_id for grouping follow-ups. Omit query to browse history. Use nextOffset for the next page.',
 			inputSchema: search,
 			annotations: readOnly
 		},
@@ -188,6 +188,9 @@ export function registerEmailReadTools(server: McpServer) {
 		async ({ id }) => {
 			const [row] =
 				await sql`select ${direct},draft_body as body,body_html from direct_emails where id=${id} and deleted_at is null`;
+			if (row)
+				row.follow_ups =
+					await sql`select ${direct} from direct_emails where follow_up_of=${row.conversation_id} and deleted_at is null order by created_at`;
 			return message(row);
 		}
 	);

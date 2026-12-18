@@ -1,3 +1,4 @@
+import { followUpWorker } from '../src/lib/server/direct-follow-ups';
 import { workerLifecycle } from '../src/lib/server/worker-lifecycle';
 import { sendDueReminder } from '../src/lib/server/campaign-reminders';
 import { releaseDueCampaigns } from '../src/lib/server/campaign-scheduler';
@@ -58,5 +59,9 @@ async function runWorker(job: () => Promise<boolean>, idleMs: number) {
 	lifecycle.close();
 }
 
-await Promise.all([runWorker(tick, 1500), runWorker(sendDueReminder, 30000)]);
+await Promise.all([
+	runWorker(tick, 1500),
+	runWorker(sendDueReminder, 30000),
+	runWorker(followUpWorker, 300000)
+]);
 await sql.end({ timeout: 5 });
