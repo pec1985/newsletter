@@ -39,6 +39,8 @@ export async function migrateDirectEmails() {
 		refresh_token text not null, history_id text, synced_at timestamptz, problem text,
 		reconcile_at timestamptz, page_token text, reconciled_at timestamptz
 	)`;
+	await sql`alter table gmail_connection add column if not exists scan_failed boolean not null default false`;
+	await sql`create index if not exists direct_message_id_idx on direct_emails(gmail_account,message_id) where message_id is not null`;
 	await sql`update direct_emails set open_count=1 where first_opened_at is not null and open_count=0`;
 	await sql`create index if not exists direct_pending_idx on direct_emails(sent_at) where status='sent' and replied_at is null and deleted_at is null`;
 	await sql`create index if not exists direct_emails_history_idx on direct_emails (created_at desc, id desc)`;

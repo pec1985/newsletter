@@ -24,7 +24,7 @@ export function automatic(m: Metadata) {
 		/mailer-daemon|postmaster@/i.test(header(m, 'From')) ||
 		header(m, 'Return-Path') === '<>' ||
 		/^(automatic reply|auto.?reply|out of (the )?office|delivery status notification|undeliverable|respuesta automática|fuera de la oficina|abwesenheit)/i.test(
-			header(m, 'Subject')
+			normalizedSubject(header(m, 'Subject'))
 		)
 	);
 }
@@ -34,7 +34,7 @@ function references(m: Metadata): string[] {
 type Root = { id: string; gmail_thread: string; recipient: string; sent_at: Date; subject: string };
 export function classify(m: Metadata, root: Root, account: string, ids: string[], refs: string[]) {
 	if (
-		!m.internalDate ||
+		!Number.isFinite(Number(m.internalDate)) ||
 		+m.internalDate < root.sent_at.getTime() - 1000 ||
 		ids.includes(m.id) ||
 		m.labelIds?.includes('DRAFT') ||
@@ -56,6 +56,8 @@ export function classify(m: Metadata, root: Root, account: string, ids: string[]
 	if (from.includes(root.recipient.toLowerCase())) return 'gmail';
 }
 
+class IncompleteThread extends Error {}
+
 export async function checkThread(client: Gmail, id: string, extra: Metadata[] = []) {
 	const [root] = await sql<
 		Root[]
@@ -65,7 +67,10 @@ export async function checkThread(client: Gmail, id: string, extra: Metadata[] =
 	const messages = await client.thread(root.gmail_thread);
 	const sent =
 		await sql`select id,provider_id,message_id,status from direct_emails where id=${id} or follow_up_of=${id}`;
-	if (sent.some((row) => row.status === 'sending')) throw new Error('Pending send');
+	// An in-flight send has no provider ID yet. Defer just this conversation
+	// so it cannot be confused with a manual message from the same account.
+	const pending = sent.some((row) => row.status === 'sending');
+	if (pending) await sql`update direct_emails set thread_unavailable=true where id=${id}`;
 	const ids = sent.map((row) => row.provider_id);
 	const originalId = sent.find((r) => r.id === id)?.provider_id;
 	if (!messages.some((m) => m.id === originalId)) throw new GoogleError(404);
@@ -77,8 +82,9 @@ export async function checkThread(client: Gmail, id: string, extra: Metadata[] =
 				(!ids.includes(m.id) && !m.labelIds?.includes('DRAFT') && !header(m, 'From'))
 		)
 	)
-		throw new GoogleError(502);
-	await sql`update direct_emails set thread_unavailable=false where id=${id} and thread_unavailable`;
+		throw new IncompleteThread();
+	if (!pending)
+		await sql`update direct_emails set thread_unavailable=false where id=${id} and thread_unavailable`;
 	const refs = sent.map((row) => row.message_id);
 	for (const m of messages) {
 		const row = sent.find((s) => s.provider_id === m.id);
@@ -90,10 +96,11 @@ export async function checkThread(client: Gmail, id: string, extra: Metadata[] =
 	}
 	for (const m of [...messages, ...extra].sort((a, b) => +a.internalDate - +b.internalDate)) {
 		const kind = classify(m, root, client.email, ids, refs);
+		if (pending && kind === 'external') continue;
 		if (kind) await stopFollowUps(id, kind, new Date(+m.internalDate));
 		if (kind === 'gmail') return false;
 	}
-	return true;
+	return !pending;
 }
 async function changes(client: Gmail, start: string) {
 	const added = new Map<string, string>();
@@ -154,7 +161,7 @@ export async function syncGmail() {
 	const client = await gmail();
 	if (!client) return null;
 	const [connection] =
-		await sql`select history_id,reconcile_at,reconciled_at,page_token from gmail_connection where email=${client.email}`;
+		await sql`select history_id,synced_at,reconcile_at,reconciled_at,page_token from gmail_connection where email=${client.email}`;
 	if (!connection) return null;
 	try {
 		let delta;
@@ -168,37 +175,49 @@ export async function syncGmail() {
 		const cursor = delta?.cursor || (await client.api('profile')).historyId;
 		if (!cursor) throw new GoogleError(502);
 		const roots =
-			await sql`select id,gmail_thread from direct_emails where gmail_account=${client.email} and follow_up_of is null
+			await sql`select id,gmail_thread,thread_unavailable from direct_emails where gmail_account=${client.email} and follow_up_of is null
 			and status='sent' and deleted_at is null and reply_source is distinct from 'gmail'`;
 		const affected = new Map<string, Metadata[]>();
-		if (!delta) for (const r of roots) affected.set(r.id, []);
-		else
-			for (const [id, thread] of delta.added) {
-				const rows = roots.filter((r) => r.gmail_thread === thread);
-				if (rows.length) {
-					for (const r of rows) if (!affected.has(r.id)) affected.set(r.id, []);
-					continue;
-				}
-				if (!roots.length) break;
-				const m = await client.message(id);
-				if (!m) continue;
-				const refs = references(m);
-				if (!refs.length) continue;
-				const matches =
-					await sql`select coalesce(follow_up_of,id) as root from direct_emails where gmail_account=${client.email} and message_id in ${sql(refs)}`;
-				for (const r of matches) affected.set(r.root, [...(affected.get(r.root) ?? []), m]);
+		const byThread = new Map<string, string[]>();
+		for (const root of roots) {
+			if (!delta || !connection.synced_at || root.thread_unavailable) affected.set(root.id, []);
+			const ids = byThread.get(root.gmail_thread) ?? [];
+			ids.push(root.id);
+			byThread.set(root.gmail_thread, ids);
+		}
+		for (const [id, thread] of delta?.added ?? []) {
+			const ids = byThread.get(thread);
+			if (ids) {
+				for (const rootId of ids) if (!affected.has(rootId)) affected.set(rootId, []);
+				continue;
 			}
+			if (!roots.length) break;
+			const m = await client.message(id);
+			if (!m) continue;
+			const refs = references(m);
+			if (!refs.length) continue;
+			const matches =
+				await sql`select coalesce(follow_up_of,id) as root from direct_emails where gmail_account=${client.email} and message_id in ${sql(refs)}`;
+			for (const r of matches) affected.set(r.root, [...(affected.get(r.root) ?? []), m]);
+		}
 		for (const [id, extra] of affected) {
 			try {
 				await checkThread(client, id, extra);
 			} catch (e) {
-				if (!(e instanceof GoogleError && e.status === 404)) throw e;
+				if (!(e instanceof IncompleteThread || (e instanceof GoogleError && e.status === 404)))
+					throw e;
 				await sql`update direct_emails set thread_unavailable=true where id=${id}`;
 			}
 		}
 		await sql`update gmail_connection set history_id=${cursor},synced_at=now(),problem=null where email=${client.email}`;
-		if (connection.reconcile_at && !connection.reconciled_at)
-			await reconcile(client, connection.page_token);
+		if (connection.reconcile_at && !connection.reconciled_at) {
+			try {
+				await reconcile(client, connection.page_token);
+			} catch {
+				// An optional historical scan should not invalidate the current mailbox cursor.
+				await sql`update gmail_connection set reconcile_at=null,page_token=null,scan_failed=true where email=${client.email}`;
+			}
+		}
 		return client;
 	} catch (e) {
 		await sql`update gmail_connection set problem=${e instanceof GoogleError ? e.message : 'Gmail synchronization failed. Check connectivity and reconnect if necessary.'} where email=${client.email}`;

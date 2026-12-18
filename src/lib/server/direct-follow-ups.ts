@@ -1,3 +1,4 @@
+import type { DraftVersion } from './direct-email-drafts';
 import { generateWithConfig } from './ai';
 import { companyWritingInstructions } from './company-writing';
 import { sql } from './db';
@@ -19,18 +20,27 @@ const available = sql`status='sent' and deleted_at is null and replied_at is nul
 const due = sql`${available} and sent_at<=now()-interval '120 hours' and dismissed_at is null
 	and external_sent_at is null and reminded_at is null`;
 
-export async function createFollowUp(
-	id: string,
-	mode: 'automatic' | 'manual' | 'blank' | 'regenerate',
-	revision?: number
-) {
+type FollowUpRequest =
+	| { mode: 'automatic'; verify: () => Promise<boolean> }
+	| { mode: 'regenerate'; expected: DraftVersion }
+	| { mode: 'manual' | 'blank' };
+
+export async function createFollowUp(id: string, request: FollowUpRequest) {
+	const { mode } = request;
 	const [original] =
 		await sql`select subject,draft_body,body_html,revision from direct_emails where id=${id} and ${mode === 'automatic' ? due : available}`;
 	if (!original) return false;
 	const [active] =
-		await sql`select status,revision from direct_emails where follow_up_of=${id} and status in ('draft','sending','unconfirmed') and deleted_at is null`;
-	if (mode === 'regenerate' ? active?.status !== 'draft' || active.revision !== revision : !!active)
-		return false;
+		await sql`select id,status,revision from direct_emails where follow_up_of=${id} and status in ('draft','sending','unconfirmed') and deleted_at is null`;
+	if (mode === 'regenerate') {
+		const { expected } = request;
+		if (
+			active?.status !== 'draft' ||
+			active.id !== expected.id ||
+			active.revision !== expected.revision
+		)
+			return false;
+	} else if (active) return false;
 	let body = '';
 	if (mode !== 'blank') {
 		const options = await settings(true);
@@ -59,6 +69,8 @@ export async function createFollowUp(
 		if (suggestion.body.length > 50000 || !hasDirectEmailText(suggestion.body))
 			throw new Error('Invalid AI suggestion');
 		body = suggestion.body;
+		// Generation can take tens of seconds. Re-read Gmail before saving.
+		if (mode === 'automatic' && !(await request.verify())) return false;
 	}
 	return sql.begin(async (tx) => {
 		const [source] =
@@ -67,9 +79,10 @@ export async function createFollowUp(
 		if (!source) return false;
 		const subject = replySubject(original.subject);
 		if (mode === 'regenerate') {
+			const { expected } = request;
 			const updated =
 				await tx`update direct_emails set draft_body=${body},revision=revision+1 where follow_up_of=${id}
-				and status='draft' and revision=${revision ?? -1} and deleted_at is null`;
+				and status='draft' and id=${expected.id} and revision=${expected.revision} and deleted_at is null`;
 			return updated.count === 1;
 		}
 		if (
@@ -94,19 +107,27 @@ export async function processFollowUps(client: Gmail | null, send = sendNewslett
 	if (!items.length) return;
 	const config = await settings(true);
 	for (const item of items) {
-		const reliable =
-			client &&
-			client.email === item.gmail_account &&
-			(await checkThread(client, item.id).catch(async () => {
+		const verify = async () => {
+			if (!client || client.email !== item.gmail_account) return false;
+			try {
+				if (!(await checkThread(client, item.id))) return false;
+				return (
+					(
+						await sql`select id from gmail_connection where email=${client.email} and problem is null and synced_at is not null`
+					).length > 0
+				);
+			} catch {
 				await sql`update direct_emails set thread_unavailable=true where id=${item.id}`;
 				return false;
-			}));
+			}
+		};
+		const reliable = await verify();
 		if (
 			reliable &&
 			!(await sql`select 1 from direct_emails where follow_up_of=${item.id}`).length
 		) {
 			try {
-				await createFollowUp(item.id, 'automatic');
+				await createFollowUp(item.id, { mode: 'automatic', verify });
 			} catch {
 				await sql`update direct_emails set generation_error='Could not generate a suggestion. Check AI settings or write a draft manually.' where id=${item.id}`;
 			}

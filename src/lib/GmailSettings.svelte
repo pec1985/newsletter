@@ -40,6 +40,9 @@
 			Optionally scan Gmail headers once for replies to historical emails. Review possible matches
 			in Direct emails.
 		</p>
+		{#if account.scan_failed}<p role="alert">
+				Historical scan failed. Check your connection and start the scan again.
+			</p>{/if}
 		<button class="secondary" name="intent" value="reconcile" disabled={!!account.reconcile_at}>
 			{account.reconciled_at
 				? 'Scan complete'

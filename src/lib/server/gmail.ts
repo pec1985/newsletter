@@ -71,10 +71,10 @@ export async function connect(code: string, verifier: string) {
 		signal: AbortSignal.timeout(15000)
 	});
 	if (!profile.ok) throw new GoogleError(profile.status);
-	const { emailAddress } = await profile.json();
+	const { emailAddress, historyId } = await profile.json();
 	if (!emailAddress) throw new GoogleError(403);
-	await sql`insert into gmail_connection(email,refresh_token) values(${emailAddress.toLowerCase()},${encrypt(tokens.refresh_token)})
-		on conflict(id) do update set email=excluded.email,refresh_token=excluded.refresh_token,history_id=null,
+	await sql`insert into gmail_connection(email,refresh_token,history_id) values(${emailAddress.toLowerCase()},${encrypt(tokens.refresh_token)},${historyId ?? null})
+		on conflict(id) do update set email=excluded.email,refresh_token=excluded.refresh_token,history_id=excluded.history_id,scan_failed=false,
 		synced_at=null,problem=null,reconcile_at=null,page_token=null,reconciled_at=null`;
 }
 export async function gmailStatus() {
@@ -85,8 +85,9 @@ export async function gmailStatus() {
 			problem: string | null;
 			reconcile_at: Date | null;
 			reconciled_at: Date | null;
+			scan_failed: boolean;
 		}[]
-	>`select email,synced_at,problem,reconcile_at,reconciled_at from gmail_connection`;
+	>`select email,synced_at,problem,reconcile_at,reconciled_at,scan_failed from gmail_connection`;
 	return row ?? null;
 }
 export type Metadata = {
@@ -121,16 +122,18 @@ export class Gmail {
 		readonly email: string,
 		private encrypted: string
 	) {}
+	async authenticate() {
+		if (Date.now() < this.expires) return;
+		const tokens = await grant({
+			grant_type: 'refresh_token',
+			refresh_token: decrypt(this.encrypted)
+		});
+		this.access = tokens.access_token;
+		this.expires = Date.now() + ((tokens.expires_in || 3600) - 60) * 1000;
+	}
 	async api(path: string, body?: object) {
 		for (let attempt = 0; ; attempt++) {
-			if (Date.now() >= this.expires) {
-				const tokens = await grant({
-					grant_type: 'refresh_token',
-					refresh_token: decrypt(this.encrypted)
-				});
-				this.access = tokens.access_token;
-				this.expires = Date.now() + ((tokens.expires_in || 3600) - 60) * 1000;
-			}
+			await this.authenticate();
 			const response = await fetch(base + path, {
 				method: body ? 'POST' : 'GET',
 				headers: { Authorization: 'Bearer ' + this.access, 'Content-Type': 'application/json' },

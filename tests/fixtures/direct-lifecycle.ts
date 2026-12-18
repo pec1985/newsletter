@@ -4,7 +4,7 @@ import { migrateDirectEmails } from '../../src/lib/server/direct-email-schema';
 import { migrateAiUsage } from '../../src/lib/server/ai-usage-schema';
 import { encrypt } from '../../src/lib/server/security';
 import { createFollowUp, processFollowUps } from '../../src/lib/server/direct-follow-ups';
-import { stopFollowUps, undoReply } from '../../src/lib/server/direct-replies';
+import { dismissFollowUps, stopFollowUps, undoReply } from '../../src/lib/server/direct-replies';
 import { conversations } from '../../src/lib/server/direct-conversations';
 import { connect } from '../../src/lib/server/gmail';
 import { syncGmail } from '../../src/lib/server/gmail-sync';
@@ -35,15 +35,23 @@ try {
 	assert.equal(legacy.click_count, 5);
 	assert.equal(legacy.open_count, 2);
 	await sql`insert into settings values(1,${sql.json({ notificationEmail: 'notify@example.org', aiKey: encrypt('fake'), aiBaseUrl: 'https://mock.invalid/v1', companyTone: 'Friendly' })})`;
+	let replyDuringGeneration = false,
+		reject = 0,
+		failedScan = false,
+		failedAuth = false;
 	let sends = 0,
 		reply = false,
 		broken = false;
 	globalThis.fetch = (async (url, init) => {
 		const u = new URL(String(url));
+		if (failedAuth && u.hostname === 'oauth2.googleapis.com')
+			return new Response('', { status: 401 });
 		if (u.hostname === 'oauth2.googleapis.com')
 			return Response.json({ access_token: 'access', refresh_token: 'never-plaintext' });
 		if (u.pathname.endsWith('/profile'))
 			return Response.json({ emailAddress: account, historyId: '7' });
+		if (reject && u.pathname.endsWith('/messages/send'))
+			return new Response('', { status: reject });
 		if (u.pathname.endsWith('/messages/send'))
 			return Response.json({ id: 'm' + ++sends, threadId: 'thread' });
 		if (u.pathname.endsWith('/history')) {
@@ -55,6 +63,7 @@ try {
 		}
 		if (u.pathname.endsWith('/messages')) {
 			assert(!u.searchParams.has('q'));
+			if (failedScan) return new Response('', { status: 503 });
 			return Response.json({ messages: [{ id: 'old' }] });
 		}
 		if (u.pathname.endsWith('/messages/old'))
@@ -92,6 +101,7 @@ try {
 			return Response.json({ messages });
 		}
 		if (u.hostname === 'mock.invalid') {
+			if (replyDuringGeneration) reply = true;
 			assert.match(String(init?.body), /Friendly/);
 			assert.match(String(init?.body), /Partnership/);
 			return Response.json({
@@ -108,11 +118,12 @@ try {
 		'never-plaintext'
 	);
 	const id = crypto.randomUUID();
-	function submit(draft: string, root?: string, revision = 0) {
+	function submit(draft: string, root?: string, revision = 0, retry = false) {
 		const request = new Request('https://app.example.org', {
 			method: 'POST',
 			body: new URLSearchParams({
 				submissionId: draft,
+				deliveryChecked: retry ? 'yes' : '',
 				revision: String(revision),
 				senderEmail: account,
 				recipient,
@@ -126,9 +137,18 @@ try {
 			}
 		);
 	}
+	failedAuth = true;
+	await submit(id);
+	assert.equal((await sql`select id from direct_emails where id=${id}`).length, 0);
+	failedAuth = false;
 	await Promise.all([submit(id), submit(id)]);
 	assert.equal(sends, 1);
 	await sql`update gmail_connection set reconcile_at=now()`;
+	failedScan = true;
+	assert(await syncGmail());
+	assert((await sql`select scan_failed from gmail_connection`)[0].scan_failed);
+	failedScan = false;
+	await sql`update gmail_connection set scan_failed=false,reconcile_at=now()`;
 	const client = await syncGmail();
 	assert(client);
 	assert((await sql`select candidate_at from direct_emails where id=${old.id}`)[0].candidate_at);
@@ -150,20 +170,50 @@ try {
 	assert.equal(draft.draft_body, 'Any thoughts?');
 	assert.equal((await sql`select * from (${conversations}) c`).length, 2);
 	assert.equal(sends, 1);
-	assert(await createFollowUp(id, 'regenerate', 0));
-	assert.equal(await createFollowUp(id, 'regenerate', 0), false);
+	assert(await createFollowUp(id, { mode: 'regenerate', expected: { id: draft.id, revision: 0 } }));
+	assert.equal(
+		await createFollowUp(id, { mode: 'regenerate', expected: { id: draft.id, revision: 0 } }),
+		false
+	);
 	await submit(draft.id, id, 0);
 	assert.equal(sends, 1);
+	reject = 400;
 	await submit(draft.id, id, 1);
+	assert.equal(
+		(await sql`select status from direct_emails where id=${draft.id}`)[0].status,
+		'draft'
+	);
+	reject = 502;
+	await submit(draft.id, id, 2);
+	assert.equal(
+		(await sql`select status from direct_emails where id=${draft.id}`)[0].status,
+		'unconfirmed'
+	);
+	reject = 0;
+	await submit(draft.id, id, 2, true);
+	assert.equal(sends, 1);
+	await submit(draft.id, id, 3, true);
 	assert.equal(sends, 2);
 	assert.equal(
 		(await sql`select distinct token from direct_emails where id=${id} or follow_up_of=${id}`)
 			.length,
 		2
 	);
-	await Promise.all([createFollowUp(id, 'blank'), createFollowUp(id, 'blank')]);
+	await Promise.all([createFollowUp(id, { mode: 'blank' }), createFollowUp(id, { mode: 'blank' })]);
 	const active = await sql`select id from direct_emails where status='draft'`;
 	assert.equal(active.length, 1);
+	assert.equal(await dismissFollowUps(id, null), false);
+	assert.equal(await dismissFollowUps(id, { id: draft.id, revision: 0 }), false);
+	assert.equal(
+		await createFollowUp(id, { mode: 'regenerate', expected: { id: draft.id, revision: 0 } }),
+		false
+	);
+	await sql`update direct_emails set status='sending' where id=${active[0].id}`;
+	assert(await syncGmail());
+	assert(
+		(await sql`select thread_unavailable from direct_emails where id=${id}`)[0].thread_unavailable
+	);
+	await sql`update direct_emails set status='draft' where id=${active[0].id}`;
 	reply = true;
 	await syncGmail();
 	assert.equal(
@@ -174,7 +224,7 @@ try {
 	assert.equal(sends, 2);
 	await stopFollowUps(old.id, 'manual');
 	await undoReply(old.id);
-	assert(await createFollowUp(old.id, 'blank'));
+	assert(await createFollowUp(old.id, { mode: 'blank' }));
 	await stopFollowUps(old.id, 'manual');
 	assert.equal(
 		(await sql`select status from direct_emails where follow_up_of=${old.id}`)[0].status,
@@ -185,11 +235,23 @@ try {
 		(await sql`select status from direct_emails where follow_up_of=${old.id}`)[0].status,
 		'draft'
 	);
-	await stopFollowUps(old.id, 'dismissed');
+	const [restored] = await sql`select id,revision from direct_emails where follow_up_of=${old.id}`;
+	assert.equal(await dismissFollowUps(old.id, { id: restored.id, revision: 0 }), false);
+	assert(await dismissFollowUps(old.id, { id: restored.id, revision: restored.revision }));
 	assert.equal(
 		(await sql`select state from (${conversations}) c where id=${old.id}`)[0].state,
 		'Follow-up dismissed'
 	);
+	// A new reply during AI generation must win the race against saving and notifying.
+	reply = false;
+	replyDuringGeneration = true;
+	const [late] =
+		await sql`insert into direct_emails(id,token,status,recipient,subject,draft_body,links,sent_at,provider,gmail_account,gmail_thread,provider_id)
+	values(gen_random_uuid(),'late','sent',${recipient},'Intro','Partnership','{}',now()-interval '6 days','gmail',${account},'thread','m1') returning id`;
+	await processFollowUps(client, notify);
+	assert.equal(notices.length, 1);
+	assert((await sql`select replied_at from direct_emails where id=${late.id}`)[0].replied_at);
+	assert.equal((await sql`select id from direct_emails where follow_up_of=${late.id}`).length, 0);
 	broken = true;
 	assert.equal(await syncGmail(), null);
 	await sql`insert into direct_emails(id,token,status,recipient,subject,links,sent_at,provider)

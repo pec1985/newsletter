@@ -1,8 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { sql } from '#lib/server/db.js';
-import { directEmailId, directDraftSchema } from '#lib/server/direct-email-drafts.js';
+import { directEmailId, directDraftSchema, draftVersion } from '#lib/server/direct-email-drafts.js';
 import { conversations, type Conversation } from '#lib/server/direct-conversations.js';
-import { stopFollowUps, undoReply } from '#lib/server/direct-replies.js';
+import { stopFollowUps, undoReply, dismissFollowUps } from '#lib/server/direct-replies.js';
 import { createFollowUp, senderEmail } from '#lib/server/direct-follow-ups.js';
 import { sendDirect, readDraft } from '#lib/server/send-direct.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -66,16 +66,22 @@ export const actions = {
 		const id = requireMessage(locals, params.id);
 		const form = await request.formData();
 		const data = directDraftSchema.safeParse(readDraft(form));
-		const draft = String(form.get('submissionId'));
-		if (!data.success || !directEmailId.test(draft))
+		const draft = draftVersion(form);
+		if (!data.success || !draft)
 			return fail(400, { message: 'Check the draft fields and length.' });
-		const { subject, body, cc } = data.data;
-		if (!Number.isSafeInteger(Number(form.get('revision'))))
-			return fail(400, { message: 'Invalid draft version.' });
+		const { subject, body, cc, recipient, senderEmail: from } = data.data;
+		const [original] =
+			await sql`select recipient,sender from direct_emails where id=${id} and replied_at is null and deleted_at is null`;
+		if (
+			!original ||
+			original.recipient !== recipient ||
+			(original.sender && senderEmail(original.sender) !== from)
+		)
+			return fail(400, { message: 'Keep the original sender and recipient for a follow-up.' });
 		const copies = cc ? cc.split(',').map((s) => s.trim()) : [];
 		const saved =
-			await sql`update direct_emails set draft_body=${body},subject=${subject},cc=${copies},revision=revision+1 where id=${draft}
-			and follow_up_of=${id} and status='draft' and deleted_at is null and revision=${Number(form.get('revision'))}`;
+			await sql`update direct_emails set draft_body=${body},subject=${subject},cc=${copies},sender=${from},revision=revision+1 where id=${draft.id}
+			and follow_up_of=${id} and status='draft' and deleted_at is null and revision=${draft.revision}`;
 		if (!saved.count)
 			return fail(409, { message: 'Draft changed or cancelled. Reload the conversation.' });
 		redirect(303, '/direct-emails/' + id + '#draft');
@@ -92,12 +98,20 @@ export const actions = {
 				intent === 'confirm' ? (row?.candidate_at ?? new Date()) : new Date()
 			);
 		} else if (intent === 'undo') await undoReply(id);
-		else if (intent === 'dismiss') await stopFollowUps(id, 'dismissed');
-		else if (intent === 'ignore')
+		else if (intent === 'dismiss' || intent === 'discard') {
+			const expected = draftVersion(form);
+			if ((intent === 'discard' && !expected) || !(await dismissFollowUps(id, expected)))
+				return fail(409, { message: 'Conversation changed. Reload before discarding.' });
+		} else if (intent === 'ignore')
 			await sql`update direct_emails set candidate_at=null where id=${id}`;
 		else if (intent === 'manual' || intent === 'regenerate' || intent === 'blank') {
 			try {
-				if (!(await createFollowUp(id, intent, Number(form.get('revision')))))
+				const expected = draftVersion(form);
+				const created =
+					intent === 'regenerate'
+						? expected && (await createFollowUp(id, { mode: intent, expected }))
+						: await createFollowUp(id, { mode: intent });
+				if (!created)
 					return fail(409, {
 						message: 'Conversation changed. Reload to review its current status.'
 					});

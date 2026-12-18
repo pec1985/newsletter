@@ -38,12 +38,27 @@ test('reply matching checks correspondent, thread or RFC references and excludes
 	for (const fields of [
 		{ 'Auto-Submitted': 'auto-replied' },
 		{ Subject: 'Out of office' },
+		{ Subject: 'Re: Automatic reply: Intro' },
 		{ 'Content-Type': 'multipart/report' },
 		{ From: 'mailer-daemon@example.org' },
 		{ Precedence: 'bulk' }
 	])
 		expect(check(mail({ ...fields, 'In-Reply-To': '<sent@example.org>' }))).toBeUndefined();
 	expect(check(mail({}, ['DRAFT']))).toBeUndefined();
+});
+
+test('draft versions require an explicit ID and an integer revision', async () => {
+	const { draftVersion } = await import('../src/lib/server/direct-email-drafts');
+	const form = new FormData();
+	const id = crypto.randomUUID();
+	form.set('submissionId', id);
+	expect(draftVersion(form)).toBeNull();
+	for (const bad of ['', '-1', '1.2', '2e2', '2147483648']) {
+		form.set('revision', bad);
+		expect(draftVersion(form)).toBeNull();
+	}
+	form.set('revision', '0');
+	expect(draftVersion(form)).toEqual({ id, revision: 0 });
 });
 
 test('Google OAuth scopes, refresh on expiry and threaded MIME send with tracking', async () => {

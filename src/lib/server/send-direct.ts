@@ -1,4 +1,4 @@
-import { directEmailId } from './direct-email-drafts';
+import { directEmailId, draftVersion } from './direct-email-drafts';
 import { emailMaxWidth } from '../email-layout';
 import { fail, redirect } from '@sveltejs/kit';
 
@@ -55,12 +55,27 @@ export async function sendDirect({ locals, request, params }: RequestEvent) {
 	const client = await gmail();
 	const rootId = params.id;
 	if (rootId && !directEmailId.test(rootId)) return invalid('Invalid conversation.');
+	const version = draftVersion(form);
+	if (rootId && !version) return invalid('Reload the draft before sending.');
 	const [root] = rootId
 		? await sql`select * from direct_emails where id=${rootId} and status='sent' and replied_at is null and deleted_at is null and follow_up_of is null`
 		: [];
 	if (rootId && !root) return invalid('Conversation changed. Reload before sending.');
 	if (client && senderEmail.toLowerCase() !== client.email)
 		return invalid('Use the connected Gmail address or disconnect Gmail in Settings.');
+	if (client) {
+		// Credential failures happen before any delivery attempt. Leave the draft editable.
+		try {
+			await client.authenticate();
+		} catch (e) {
+			const message =
+				e instanceof GoogleError
+					? e.message
+					: 'Could not authorize Gmail. Check Settings → Gmail and try again.';
+			await sql`update gmail_connection set problem=${message} where email=${client.email}`;
+			return invalid(message);
+		}
+	}
 	if (root) {
 		if (
 			root.recipient !== recipient ||
@@ -90,7 +105,7 @@ export async function sendDirect({ locals, request, params }: RequestEvent) {
 		// Replayed confirmations must claim the same next attempt, even across tabs.
 		const [prior] =
 			await sql`update direct_emails set retry_id=coalesce(retry_id, gen_random_uuid())
-				where id=${id} and status='unconfirmed' and follow_up_of is null returning retry_id`;
+				where id=${id} and status='unconfirmed' and follow_up_of is null and deleted_at is null returning retry_id`;
 		if (!prior) return invalid('This attempt cannot be retried. Check email history.');
 		id = prior.retry_id;
 	}
@@ -113,32 +128,30 @@ export async function sendDirect({ locals, request, params }: RequestEvent) {
 	const sender = config.senderName?.trim()
 		? `${config.senderName.trim()} <${senderEmail}>`
 		: senderEmail;
-	const revision = Number(field('revision'));
-	if (root && (!Number.isSafeInteger(revision) || !field('revision')))
-		return invalid('Reload the draft before sending.');
-	const claimed = root
-		? await sql.begin(async (tx) => {
-				const [active] =
-					await tx`select id from direct_emails where id=${root.id} and replied_at is null and deleted_at is null for update`;
-				if (!active) return;
-				const [row] =
-					await tx`update direct_emails set status='sending',token=${trackingToken},links=${links},sender=${sender},cc=${copies},
+	const claimed =
+		root && version
+			? await sql.begin(async (tx) => {
+					const [active] =
+						await tx`select id from direct_emails where id=${root.id} and replied_at is null and deleted_at is null for update`;
+					if (!active) return;
+					const [row] =
+						await tx`update direct_emails set status='sending',token=${trackingToken},links=${links},sender=${sender},cc=${copies},
 				subject=${subject},body_html=${previewHtml},draft_body=${body},revision=revision+1
-				where id=${id} and follow_up_of=${root.id} and revision=${revision} and deleted_at is null
+				where id=${id} and follow_up_of=${root.id} and revision=${version.revision} and deleted_at is null
 				and status=${retryConfirmed ? 'unconfirmed' : 'draft'} returning id`;
-				return row;
-			})
-		: (
-				await sql`insert into direct_emails (id,token,recipient,cc,subject,links,body_html,sender,draft_body)
+					return row;
+				})
+			: (
+					await sql`insert into direct_emails (id,token,recipient,cc,subject,links,body_html,sender,draft_body)
 			values (${id},${trackingToken},${recipient},${copies},${subject},${links},${previewHtml},${sender},${body}) on conflict (id) do update set
 			status='sending',token=excluded.token,recipient=excluded.recipient,cc=excluded.cc,
 			subject=excluded.subject,links=excluded.links,body_html=excluded.body_html,sender=excluded.sender,draft_body=excluded.draft_body
 			where direct_emails.status='draft' and direct_emails.follow_up_of is null and direct_emails.deleted_at is null returning id`
-			)[0];
+				)[0];
 	if (!claimed) {
 		const [existing] = await sql`select status from direct_emails where id=${id}`;
 		if (existing?.status === 'sent') redirect(303, '/direct-emails#history');
-		if (existing?.status === 'unconfirmed') return unconfirmed();
+		if (!root && existing?.status === 'unconfirmed') return unconfirmed();
 		return fail(409, {
 			message: 'This draft changed or is no longer available. Reload before sending.',
 			submissionId: id,
@@ -169,13 +182,19 @@ export async function sendDirect({ locals, request, params }: RequestEvent) {
 			messageId = result.messageId;
 		} else providerId = await sendEmail({ ...config, senderEmail }, recipient, content, copies);
 	} catch (e) {
-		if (client && e instanceof GoogleError && [400, 401, 403].includes(e.status)) {
-			await sql`update direct_emails set status='draft',sender=${senderEmail} where id=${id}`;
-			await sql`update gmail_connection set problem=${e.message} where email=${client.email}`;
-			return invalid(e.message);
-		}
-		await sql`update direct_emails set status='unconfirmed' where id=${id}`;
-		return unconfirmed();
+		const rejection =
+			e instanceof GoogleError && [400, 401, 403, 404, 429].includes(e.status) ? e : null;
+		if (client && rejection && [401, 403].includes(rejection.status))
+			await sql`update gmail_connection set problem=${rejection.message} where email=${client.email}`;
+		const restore = retryConfirmed ? null : rejection;
+		await sql`update direct_emails set status=${restore ? 'draft' : 'unconfirmed'},sender=${restore ? senderEmail : sender} where id=${id}`;
+		// Reload the saved content and the new revision after a claimed follow-up fails.
+		if (root)
+			redirect(
+				303,
+				'/direct-emails/' + root.id + '?delivery=' + (restore ? 'rejected' : 'unknown') + '#draft'
+			);
+		return restore ? invalid(restore.message) : unconfirmed();
 	}
 	await sql`update direct_emails set status='sent',sent_at=now(),provider_id=${providerId},provider=${client ? 'gmail' : 'ses'},
 			gmail_account=${client?.email ?? null},gmail_thread=${thread},message_id=${messageId} where id=${id}`;

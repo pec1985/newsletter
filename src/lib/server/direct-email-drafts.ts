@@ -13,6 +13,22 @@ export const directDraftFields = {
 export const directDraftSchema = z.object(directDraftFields);
 export const directEmailId = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
+export type DraftVersion = { id: string; revision: number };
+
+export function draftVersion(form: FormData): DraftVersion | null {
+	const id = form.get('submissionId');
+	const revision = form.get('revision');
+	if (
+		typeof id !== 'string' ||
+		!directEmailId.test(id) ||
+		typeof revision !== 'string' ||
+		!/^\d+$/.test(revision) ||
+		Number(revision) > 2147483647
+	)
+		return null;
+	return { id, revision: Number(revision) };
+}
+
 export async function saveDirectDraft(id: string, draft: z.output<typeof directDraftSchema>) {
 	const { recipient, senderEmail, cc, subject, body } = draft;
 	const copies = cc ? cc.split(',').map((address) => address.trim()) : [];

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import LocalDateTime from '../LocalDateTime.svelte';
 	import AppShell from '#lib/AppShell.svelte';
 	import DirectComposer from '#lib/DirectComposer.svelte';
@@ -102,12 +103,21 @@
 			{#if root.generation_error}<p role="alert">{root.generation_error}</p>{/if}
 			{#if data.draft}
 				<section class="card" id="draft">
+					{#if data.draft.status === 'unconfirmed'}
+						<p role="alert">Delivery was not confirmed. Check your sent mail before retrying.</p>
+					{:else if page.url.searchParams.get('delivery') === 'rejected'}
+						<p role="alert">
+							Gmail rejected this message. Your draft was saved. Check the addresses and Gmail
+							settings before trying again.
+						</p>
+					{/if}
 					<form class="actions" method="POST" action="?/update">
 						<h2>Suggested follow-up</h2>
+						<input type="hidden" name="submissionId" value={data.draft.id} />
 						<input type="hidden" name="revision" value={data.draft.revision} />
 						{#if data.draft.status === 'draft'}
 							<button class="secondary" name="intent" value="regenerate">Regenerate</button>
-							<button class="secondary" name="intent" value="dismiss">Discard</button>
+							<button class="secondary" name="intent" value="discard">Discard</button>
 						{/if}
 					</form>
 					{#key data.draft.id + ':' + data.draft.revision}

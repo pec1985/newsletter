@@ -47,7 +47,7 @@ export const actions: Actions = {
 		if (intent === 'disconnect') {
 			await sql`delete from gmail_connection`;
 		} else if (intent === 'reconcile') {
-			await sql`update gmail_connection set reconcile_at=now() where reconcile_at is null`;
+			await sql`update gmail_connection set reconcile_at=now(),scan_failed=false where reconcile_at is null`;
 		} else if (intent === 'connect' && configured()) {
 			const verifier = token();
 			cookies.set('google_verifier', verifier, {
