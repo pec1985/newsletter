@@ -1,5 +1,6 @@
 import { test, expect, spyOn } from 'bun:test';
-import { authorize, Gmail, type Metadata } from '../src/lib/server/gmail';
+import { Gmail, redirectToGoogle, type Metadata } from '../src/lib/server/gmail';
+import { isRedirect } from '@sveltejs/kit';
 import { classify } from '../src/lib/server/gmail-sync';
 import { encrypt } from '../src/lib/server/security';
 import { directEmailContent } from '../src/lib/server/direct-email-content';
@@ -71,7 +72,18 @@ test('Google OAuth scopes, refresh on expiry and threaded MIME send with trackin
 	});
 	const original = globalThis.fetch;
 	try {
-		const params = new URL(authorize('state', 'verifier')).searchParams;
+		let target: URL;
+		try {
+			redirectToGoogle('state', 'verifier');
+			throw new Error('Expected Google OAuth redirect');
+		} catch (error) {
+			if (!isRedirect(error)) throw error;
+			expect(error.status).toBe(303);
+			target = new URL(error.location);
+		}
+		expect(target.origin).toBe('https://accounts.google.com');
+		expect(target.pathname).toBe('/o/oauth2/v2/auth');
+		const params = target.searchParams;
 		expect(params.get('scope')).toBe(
 			'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.metadata'
 		);

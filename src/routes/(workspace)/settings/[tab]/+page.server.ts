@@ -1,4 +1,4 @@
-import { authorize, configured, gmailStatus } from '#lib/server/gmail.js';
+import { configured, gmailStatus, redirectToGoogle } from '#lib/server/gmail.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { defaultCallback, endpoint } from '#lib/server/mcp-oauth.js';
 import { sql } from '#lib/server/db.js';
@@ -57,7 +57,7 @@ export const actions: Actions = {
 				sameSite: 'lax',
 				secure: process.env.APP_ORIGIN?.startsWith('https:')
 			});
-			redirect(303, authorize(digest(verifier + cookies.get('session')), verifier));
+			redirectToGoogle(digest(verifier + cookies.get('session')), verifier);
 		}
 		redirect(303, '/settings/gmail');
 	},
