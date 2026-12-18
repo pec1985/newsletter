@@ -145,7 +145,7 @@
 		gap: 18px;
 		width: 100%;
 		max-width: 1100px;
-		margin: auto;
+		margin-inline: auto;
 		padding: clamp(14px, 3vw, 32px);
 		overflow-wrap: anywhere;
 	}
