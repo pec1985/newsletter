@@ -53,6 +53,8 @@ Run `bun run db:migrate` when upgrading an existing database. Use an existing Co
 
 - `create_newsletter_draft` takes a campaign `title` and optional `subject` and Markdown `body`.
 - `create_direct_email_draft` accepts one `to` address, a `cc` list, `subject`, Markdown `body`, and an optional `senderEmail`. All fields can be filled in later. Existing clients can also use `recipient` for `to` and a comma-separated string for `cc`.
+- `delete_newsletter_draft` permanently deletes a draft and its prepared versions. Campaigns with delivery records are protected.
+- `delete_direct_email_draft` soft-deletes a direct email draft. Follow-ups are protected. Both deletion tools take a draft UUID as `id`, require `drafts:write`, and reject non-drafts.
 - `search_newsletters` and `search_direct_emails` search subjects and bodies. Newsletter search also matches titles. Direct email search also matches sender, recipient and CC. Both accept optional `query` and `status` filters.
 - `get_newsletter` and `get_direct_email` take an `id` from a search or list result. Newsletters include the original Markdown and source language. Direct emails include the stored Markdown and HTML preview when available. Older sent emails may have only HTML or no saved body.
 - `list_upcoming_newsletters` returns drafts and scheduled campaigns in planned send order, with undated drafts last. `list_upcoming_direct_emails` returns unsent drafts, newest first. Direct emails have no scheduled send time.

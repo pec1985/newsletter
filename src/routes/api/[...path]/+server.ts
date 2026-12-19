@@ -1,3 +1,4 @@
+import { deleteNewsletterDraft } from '#lib/server/newsletter-drafts.js';
 import { readAudienceSelection, loadSelectionSummary } from '#lib/server/audience-selection.js';
 import { selectionSummary, selectionMatch, type Audience } from '#lib/server/audiences.js';
 import { updateContact } from '#lib/server/contacts.js';
@@ -106,16 +107,8 @@ export const POST: RequestHandler = async ({ request, locals, params, url }) => 
 			return json(c);
 		}
 		if (path === 'delete-draft') {
-			await sql.begin(async (tx) => {
-				const [draft] = await tx`select status from campaigns where id=${input.id} for update`;
-				if (!draft) error(404, 'Campaign not found.');
-				if (draft.status !== 'draft') error(409, 'Only unsent drafts can be deleted.');
-				const [delivery] =
-					await tx`select id from deliveries where campaign_id=${input.id} limit 1`;
-				if (delivery) error(409, 'A campaign with delivery records cannot be deleted.');
-				// Prepared versions cascade; uploaded images remain available to other campaigns.
-				await tx`delete from campaigns where id=${input.id}`;
-			});
+			const failure = await deleteNewsletterDraft(input.id);
+			if (failure) error(failure.status, failure.message);
 			return json({ ok: true });
 		}
 		const [campaign] = await sql`select * from campaigns where id=${input.id}`;

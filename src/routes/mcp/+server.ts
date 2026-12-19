@@ -12,7 +12,12 @@ import {
 	accessTokenScope
 } from '#lib/server/mcp-oauth.js';
 import { authenticateApiKey } from '#lib/server/api-keys.js';
-import { directDraftFields, saveDirectDraft } from '#lib/server/direct-email-drafts.js';
+import { deleteNewsletterDraft } from '#lib/server/newsletter-drafts.js';
+import {
+	deleteDirectDraft,
+	directDraftFields,
+	saveDirectDraft
+} from '#lib/server/direct-email-drafts.js';
 import { registerEmailReadTools } from '#lib/server/mcp-email-tools.js';
 import type { RequestHandler } from './$types';
 
@@ -91,6 +96,41 @@ export const POST: RequestHandler = async ({ request, url }) => {
 				});
 				return created(id, `/direct-emails/${id}`);
 			}
+		);
+		const deletion = {
+			inputSchema: { id: z.uuid() },
+			annotations: { readOnlyHint: false, destructiveHint: true }
+		};
+		function deletionResult(id: string, failure?: string) {
+			if (failure) return { isError: true, content: [{ type: 'text' as const, text: failure }] };
+			return {
+				structuredContent: { id, status: 'deleted' },
+				content: [{ type: 'text' as const, text: `Deleted draft ${id}.` }]
+			};
+		}
+		server.registerTool(
+			'delete_newsletter_draft',
+			{
+				...deletion,
+				description:
+					'Permanently delete a newsletter draft and its prepared versions by campaign ID. Campaigns with delivery records cannot be deleted.'
+			},
+			async ({ id }) => deletionResult(id, (await deleteNewsletterDraft(id))?.message)
+		);
+		server.registerTool(
+			'delete_direct_email_draft',
+			{
+				...deletion,
+				description:
+					'Soft-delete a direct email draft by ID. Follow-ups cannot be deleted with this tool.'
+			},
+			async ({ id }) =>
+				deletionResult(
+					id,
+					(await deleteDirectDraft(id))
+						? undefined
+						: 'Direct email draft unavailable or ineligible for deletion.'
+				)
 		);
 	}
 	const transport = new WebStandardStreamableHTTPServerTransport({

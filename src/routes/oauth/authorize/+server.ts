@@ -32,7 +32,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 	<p>This approval does not expire. It allows the client to ${[
 		scope.split(' ').includes(readScope) &&
 			'search and read newsletter and direct email content, recipients, upcoming messages, and newsletter analytics',
-		scope.split(' ').includes(writeScope) && 'create newsletter and direct email drafts'
+		scope.split(' ').includes(writeScope) && 'create and delete newsletter and direct email drafts'
 	]
 		.filter(Boolean)
 		.join(' and ')}. After approval, you will return to ${escapeHtml(new URL(callback).host)}.</p>
