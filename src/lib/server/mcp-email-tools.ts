@@ -196,6 +196,39 @@ export function registerEmailReadTools(server: McpServer) {
 	);
 
 	server.registerTool(
+		'list_direct_email_drafts',
+		{
+			description:
+				'List direct email drafts newest first, without bodies. Filter by exact primary recipient (case-insensitive). Pass nextCursor as cursor to continue.',
+			inputSchema: z.strictObject({
+				recipient: z.string().trim().max(254).pipe(z.email()).optional(),
+				limit: z.number().int().min(1).max(50).default(20),
+				cursor: z
+					.string()
+					.max(64)
+					.transform((value) => value.split('/'))
+					.pipe(z.tuple([z.iso.datetime({ precision: 6 }), z.uuid()]))
+					.optional()
+			}),
+			annotations: readOnly
+		},
+		async ({ recipient, limit, cursor }) => {
+			// Preserve PostgreSQL microseconds across pages, including ties on created_at.
+			const rows = await sql`select id, recipient, subject, status,
+				to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "createdAt"
+				from direct_emails where status='draft' and deleted_at is null
+				${recipient ? sql`and lower(recipient)=lower(${recipient})` : sql``}
+				${cursor ? sql`and (created_at,id)<(${cursor[0]}::timestamptz,${cursor[1]}::uuid)` : sql``}
+				order by created_at desc, id desc limit ${limit + 1}`;
+			const last = rows[limit - 1];
+			return result({
+				drafts: rows.slice(0, limit),
+				nextCursor: rows.length > limit ? `${last.createdAt}/${last.id}` : null
+			});
+		}
+	);
+
+	server.registerTool(
 		'list_upcoming_direct_emails',
 		{
 			description:
