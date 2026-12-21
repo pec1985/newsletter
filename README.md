@@ -57,11 +57,12 @@ Run `bun run db:migrate` when upgrading an existing database. Use an existing Co
 - `delete_direct_email_draft` soft-deletes a direct email draft. Follow-ups are protected. Both deletion tools take a draft UUID as `id`, require `drafts:write`, and reject non-drafts.
 - `search_newsletters` and `search_direct_emails` search subjects and bodies. Newsletter search also matches titles. Direct email search also matches sender, recipient and CC. Both accept optional `query` and `status` filters.
 - `get_newsletter` and `get_direct_email` take an `id` from a search or list result. Newsletters include the original Markdown and source language. Direct emails include the stored Markdown and HTML preview when available. Older sent emails may have only HTML or no saved body.
+- `list_direct_email_drafts` requires `emails:read` and lists drafts in the authenticated workspace, newest first. Use `{"limit": 1}` to check connectivity or filter by `recipient` for an exact, case-insensitive match on the primary address before retrying creation. Each entry in `drafts` contains only `id`, `recipient`, `subject`, `status` and `createdAt`. Pass `nextCursor` as `cursor` with the same filter until it is null. The default `limit` is 20 (1–50). No matches return `{"drafts": [], "nextCursor": null}`. Invalid credentials return HTTP 401.
 - `list_upcoming_newsletters` returns drafts and scheduled campaigns in planned send order, with undated drafts last. `list_upcoming_direct_emails` returns unsent drafts, newest first. Direct emails have no scheduled send time.
 - `get_newsletter_analytics` takes a campaign `id` and returns delivery totals and a breakdown by language. Metrics include total deliveries, sent, pending, failed, suppressed, unique opens, and attributed unsubscribes. The open rate is the percentage of sent deliveries with a tracked open and is null when there are no sends.
 - `list_newsletter_analytics` returns the same totals and open rate for each campaign, newest created first. Set `mode` to `ses` for production sends or `local` for simulations. An optional `status` filter selects a campaign status such as `sent` or `attention`. Both analytics tools use the existing `emails:read` permission.
 
-All search and list tools accept `limit` (1–100, default 25) and `offset`. Pass the returned `nextOffset` as `offset` to continue until it is null.
+All other search and list tools accept `limit` (1–100, default 25) and `offset`. Pass the returned `nextOffset` as `offset` to continue until it is null.
 
 Example arguments for `create_direct_email_draft`
 
