@@ -65,11 +65,12 @@ try {
 			401,
 			'none'
 		);
-	const created = await call('', 'POST', draft);
+	const created = await call('', 'POST', { ...draft, usage: '278' });
 	const id = created.ids[0];
 	assert.equal(created.upserted, 1);
 	let lookup = await call('?email=' + encodeURIComponent(` ALEX@${suffix.toUpperCase()} `));
 	assert.equal(lookup.contact.id, id);
+	assert.equal(lookup.contact.usage, 278);
 	assert.equal(lookup.contact.subscribed, false);
 	assert.equal(lookup.contact.can_email, false);
 	await call('', 'POST', {
@@ -81,6 +82,8 @@ try {
 	assert.equal((await call('/' + id)).contact.usage, 0);
 	await call('/' + id, 'PATCH', { usage: 'frequent' });
 	assert.equal((await call('/' + id)).contact.usage, 'frequent');
+	await call('/' + id, 'PATCH', { usage: '12.5' });
+	assert.equal((await call('/' + id)).contact.usage, 12.5);
 	await call('/' + id, 'PATCH', { usage: 42 });
 	assert.equal((await call('/' + id)).contact.usage, 42);
 	await call('/' + id, 'PATCH', { usage: false }, 400);

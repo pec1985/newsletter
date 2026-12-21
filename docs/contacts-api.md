@@ -26,7 +26,7 @@ Create a named key in **Settings → API keys** and send `Authorization: Bearer 
 
 A single object is accepted too. Name, email and locale are required. Supply `subscribed` to carry the initial email preference from your platform. For compatibility, omitting it subscribes a **new** contact; existing unsubscribes are always preserved. The older `unsubscribed` field is still accepted as the inverse, but contradictory flags are rejected. Suppression is managed internally and cannot be overridden through this API.
 
-Optional audience fields are `plan` (text), `usage` (a JSON number or a text label), and `last_used_at` (ISO timestamp with timezone). POST and PATCH preserve omitted fields and clear fields explicitly set to null. Send numeric zero for a known unused account. A missing value stays unknown.
+Optional audience fields are `plan` (text), `usage` (a JSON number or a text label), and `last_used_at` (ISO timestamp with timezone). POST and PATCH preserve omitted fields and clear fields explicitly set to null. The database converts numeric strings such as `"278"` to numbers on insert and update. Nonnumeric labels such as `"frequent"` remain text. Send numeric zero for a known unused account. A missing value stays unknown.
 
 Emails are trimmed and lowercased before matching the database's unique email constraint. Upserts update name and locale; `subscribed: false` opts out, while `subscribed: true` never reverses an existing opt-out. For duplicate emails in one request, the last name/locale wins and any opt-out is preserved. The response contains `ids` in input order (duplicates share an ID), `processed` (input row count), and `upserted` (unique email count).
 
