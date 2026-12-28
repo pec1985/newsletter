@@ -6,7 +6,8 @@ import { fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ params, setHeaders, locals }) => {
-	setHeaders({ 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer' });
+	// Keep the token out of referrers while preserving Origin for form POST validation.
+	setHeaders({ 'cache-control': 'private, no-store', 'referrer-policy': 'strict-origin' });
 	const c = await unsubscribeContact(params.token);
 	const [company] = await sql`select value->>'companyName' as name from settings where id=1`;
 	const localized = await unsubscribeCopy(c.locale, c.campaign_id);
