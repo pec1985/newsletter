@@ -4,11 +4,13 @@ import {
 	deleteDirectDraft,
 	directEmailId,
 	directDraftSchema,
-	draftVersion
+	draftVersion,
+	senderEmail,
+	updateDirectDraft
 } from '#lib/server/direct-email-drafts.js';
 import { conversations, type Conversation } from '#lib/server/direct-conversations.js';
 import { stopFollowUps, undoReply, dismissFollowUps } from '#lib/server/direct-replies.js';
-import { createFollowUp, senderEmail } from '#lib/server/direct-follow-ups.js';
+import { createFollowUp } from '#lib/server/direct-follow-ups.js';
 import { sendDirect, readDraft } from '#lib/server/send-direct.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -74,21 +76,10 @@ export const actions = {
 		const draft = draftVersion(form);
 		if (!data.success || !draft)
 			return fail(400, { message: 'Check the draft fields and length.' });
-		const { subject, body, cc, recipient, senderEmail: from } = data.data;
-		const [original] =
-			await sql`select recipient,sender from direct_emails where id=${id} and replied_at is null and deleted_at is null`;
-		if (
-			!original ||
-			original.recipient !== recipient ||
-			(original.sender && senderEmail(original.sender) !== from)
-		)
-			return fail(400, { message: 'Keep the original sender and recipient for a follow-up.' });
-		const copies = cc ? cc.split(',').map((s) => s.trim()) : [];
-		const saved =
-			await sql`update direct_emails set draft_body=${body},subject=${subject},cc=${copies},sender=${from},revision=revision+1 where id=${draft.id}
-			and follow_up_of=${id} and status='draft' and deleted_at is null and revision=${draft.revision}`;
-		if (!saved.count)
+		const saved = await updateDirectDraft(draft.id, data.data, draft.revision, id);
+		if (!saved)
 			return fail(409, { message: 'Draft changed or cancelled. Reload the conversation.' });
+		if ('error' in saved) return fail(400, { message: saved.error });
 		redirect(303, '/direct-emails/' + id + '#draft');
 	},
 	update: async ({ locals, params, request }) => {

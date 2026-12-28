@@ -111,7 +111,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			'update_direct_email_draft',
 			{
 				description:
-					'Edit an existing standalone direct email draft by ID. Provide at least one field to replace. Omitted fields are preserved. Use the revision from get_direct_email to detect concurrent edits.',
+					'Edit a standalone or follow-up direct email draft using its own ID. Provide at least one field to replace. Omitted fields are preserved. Follow-ups allow changes to body, subject and cc. Keep the original sender and recipient. Use the revision from get_direct_email to detect concurrent edits.',
 				inputSchema: z.strictObject({
 					id: z.uuid(),
 					revision: z.int().min(0).max(2147483647).optional(),
@@ -126,13 +126,15 @@ export const POST: RequestHandler = async ({ request, url }) => {
 						content: [{ type: 'text', text: 'Provide at least one field to update.' }]
 					};
 				const updated = await updateDirectDraft(id, directDraftInput(fields), revision);
-				if (!updated)
+				if (!updated || 'error' in updated)
 					return {
 						isError: true,
 						content: [
 							{
 								type: 'text',
-								text: 'Draft changed or unavailable. Read it again and check that it is a standalone draft.'
+								text:
+									updated?.error ??
+									'Draft changed or unavailable. Read it again and check its status and revision.'
 							}
 						]
 					};

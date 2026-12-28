@@ -1,4 +1,4 @@
-import { directEmailId, draftVersion } from './direct-email-drafts';
+import { directEmailId, draftVersion, senderEmail as originalSender } from './direct-email-drafts';
 import { emailMaxWidth } from '../email-layout';
 import { fail, redirect } from '@sveltejs/kit';
 
@@ -11,7 +11,7 @@ import { settings } from './settings';
 import type { RequestEvent } from '@sveltejs/kit';
 import { gmail, GoogleError } from './gmail';
 import { checkThread, normalizedSubject } from './gmail-sync';
-import { senderEmail as originalSender, replySubject } from './direct-follow-ups';
+import { replySubject } from './direct-follow-ups';
 
 function requireUser(locals: App.Locals) {
 	if (!locals.user) redirect(303, '/login?next=/direct-emails/compose');

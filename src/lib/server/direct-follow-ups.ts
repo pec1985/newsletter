@@ -1,4 +1,4 @@
-import type { DraftVersion } from './direct-email-drafts';
+import { senderEmail, type DraftVersion } from './direct-email-drafts';
 import { generateWithConfig } from './ai';
 import { companyWritingInstructions } from './company-writing';
 import { sql } from './db';
@@ -12,10 +12,6 @@ import { checkThread, syncGmail } from './gmail-sync';
 export function replySubject(subject: string) {
 	return /^re:/i.test(subject) ? subject : 'Re: ' + subject.slice(0, 246);
 }
-export function senderEmail(sender: string | null) {
-	return sender?.match(/<([^<>]+)>$/)?.[1] ?? sender ?? '';
-}
-
 const available = sql`status='sent' and deleted_at is null and replied_at is null and follow_up_of is null`;
 const due = sql`${available} and sent_at<=now()-interval '120 hours' and dismissed_at is null
 	and external_sent_at is null and reminded_at is null`;
