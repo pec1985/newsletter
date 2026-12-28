@@ -58,8 +58,13 @@ export async function updateDirectDraft(
 	conversationId?: string
 ) {
 	const [target] = await sql<
-		{ follow_up_of: string | null; recipient: string | null; sender: string | null }[]
-	>`select draft.follow_up_of, original.recipient, original.sender
+		{
+			follow_up_of: string | null;
+			recipient: string | null;
+			sender: string | null;
+			draft_sender: string | null;
+		}[]
+	>`select draft.follow_up_of, original.recipient, original.sender, draft.sender as draft_sender
 		from direct_emails draft
 		left join direct_emails original on original.id=draft.follow_up_of
 			and original.deleted_at is null and original.replied_at is null
@@ -67,23 +72,33 @@ export async function updateDirectDraft(
 			and (draft.follow_up_of is null or original.id is not null)`;
 	if (!target || (conversationId && target.follow_up_of !== conversationId.toLowerCase())) return;
 	if (target.follow_up_of) {
+		// Only the web editor can choose a sender when the original has none.
+		const expectedSender =
+			senderEmail(target.sender) || (conversationId ? undefined : senderEmail(target.draft_sender));
 		if (
 			(draft.recipient !== undefined && draft.recipient !== target.recipient) ||
 			(draft.senderEmail !== undefined &&
-				target.sender &&
-				draft.senderEmail !== senderEmail(target.sender))
+				expectedSender !== undefined &&
+				draft.senderEmail !== expectedSender)
 		)
-			return { error: 'Keep the original sender and recipient for a follow-up.' };
+			return {
+				error:
+					'Keep the original sender and recipient for a follow-up. If the original has no sender, keep the draft’s sender.'
+			};
 	}
 
+	const from = target.follow_up_of && !conversationId ? null : (draft.senderEmail ?? null);
+	const body = draft.body ?? null;
 	const copies = draft.cc === undefined ? null : ccAddresses(draft.cc);
 	const [updated] = await sql<{ revision: number }[]>`update direct_emails set
 		recipient=coalesce(${draft.recipient ?? null},recipient),
-		sender=coalesce(${draft.senderEmail ?? null},sender),
+		sender=coalesce(${from},sender),
 		cc=coalesce(${copies}::text[],cc),
 		subject=coalesce(${draft.subject ?? null},subject),
-		draft_body=coalesce(${draft.body ?? null},draft_body),
-		body_html=case when follow_up_of is null then null else body_html end,
+		draft_body=coalesce(${body},draft_body),
+		body_html=case
+			when follow_up_of is null or draft_body is distinct from coalesce(${body},draft_body)
+			then null else body_html end,
 		revision=revision+1
 		where id=${id} and status='draft' and deleted_at is null
 		and follow_up_of is not distinct from ${target.follow_up_of}::uuid

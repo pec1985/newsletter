@@ -69,6 +69,8 @@ try {
 		(${direct},${token()},'sent','alice@example.com','Alex <alex@example.com>','{}','Meeting','Original','{}',null),
 		(${previous},${token()},'sent','alice@example.com','alex@example.com','{}','Re: Meeting','Previous','{}',${direct}),
 		(${followUp},${token()},'draft','alice@example.com','alex@example.com','{bob@example.com}','Re: Meeting','Draft','{}',${direct})`;
+	// Gmail can restore a rejected send to draft status with its attempted preview.
+	await sql`update direct_emails set body_html='<p>Draft</p>' where id=${followUp}`;
 	const update = (id: string, fields: Record<string, unknown>) =>
 		rpc(writer, 'tools/call', { name: updateTool, arguments: { id, ...fields } });
 	const read = async (id: string) =>
@@ -83,6 +85,7 @@ try {
 	const sibling = await read(previous);
 	const draft = await read(followUp);
 	assert.equal(draft.revision, 0);
+	assert.equal(draft.body_html, '<p>Draft</p>');
 	assert.equal(draft.follow_up_of, direct);
 	assert.equal(draft.conversation_id, direct);
 	assert.equal(
@@ -98,7 +101,7 @@ try {
 	assert.equal(saved.structuredContent?.id, followUp, saved.content[0].text);
 	assert.equal(saved.structuredContent.revision, 1);
 	const edited = await read(followUp);
-	assert.deepEqual(edited, { ...draft, body: '**New follow-up**', revision: 1 });
+	assert.deepEqual(edited, { ...draft, body: '**New follow-up**', body_html: null, revision: 1 });
 	assert.equal((await update(followUp, { revision: 0, body: 'Stale' })).isError, true);
 	for (const field of ['to', 'recipient', 'senderEmail']) {
 		const result = await update(followUp, { [field]: 'other@example.com', body: 'Blocked' });
@@ -133,6 +136,24 @@ try {
 	);
 	assert.equal(concurrent.filter((result) => result.isError).length, 1);
 	assert.equal((await read(followUp)).revision, 3);
+
+	// Historical messages may lack a sender even after the editor has selected one.
+	for (const sender of [null, '']) {
+		await sql`update direct_emails set sender=${sender} where id=${direct}`;
+		const before = await read(followUp);
+		for (const senderEmail of ['other@example.com', '']) {
+			const result = await update(followUp, { senderEmail, body: 'Blocked' });
+			assert.equal(result.isError, true);
+			assert.match(result.content[0].text, /sender/);
+		}
+		assert.deepEqual(await read(followUp), before);
+		const result = await update(followUp, {
+			body: 'Historical follow-up',
+			revision: before.revision
+		});
+		assert.equal(result.structuredContent.revision, before.revision + 1);
+		assert.equal((await read(followUp)).sender, 'alex@example.com');
+	}
 
 	// Set this to a second local test database with the direct email schema.
 	const otherUrl = process.env.MCP_TEST_OTHER_DATABASE_URL;
