@@ -43,7 +43,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		stage = 'generation';
 		console.log('[compose-draft] Generating draft', { requestId });
 		const result = await draftWithKnowledge(
-			{ id: null, subject: input.subject, body: input.body },
+			{ type: 'direct email', id: null, subject: input.subject, body: input.body },
 			input.messages as ConversationMessage[],
 			config
 		);

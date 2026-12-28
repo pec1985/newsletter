@@ -205,7 +205,13 @@ export const POST: RequestHandler = async ({ request, locals, params, url }) => 
 			if (!message.trim()) error(400, 'Write a message first.');
 			const messages = [...campaign.messages, { role: 'user', content: message }];
 			const result = await draftWithKnowledge(
-				campaign as { id: string; source_locale: string; subject: string; body: string },
+				{
+					type: 'newsletter',
+					id: campaign.id,
+					source_locale: campaign.source_locale,
+					subject: campaign.subject,
+					body: campaign.body
+				},
 				messages,
 				config
 			);
