@@ -53,6 +53,7 @@ Run `bun run db:migrate` when upgrading an existing database. Use an existing Co
 
 - `create_newsletter_draft` takes a campaign `title` and optional `subject` and Markdown `body`.
 - `create_direct_email_draft` accepts one `to` address, a `cc` list, `subject`, Markdown `body`, and an optional `senderEmail`. All fields can be filled in later. Existing clients can also use `recipient` for `to` and a comma-separated string for `cc`.
+- `update_direct_email_draft` requires `drafts:write` and edits a standalone draft in place. Pass its UUID as `id` and at least one of `to` (or `recipient`), `cc`, `senderEmail`, `subject` or Markdown `body`. Omitted fields keep their values. Use an empty string or an empty CC list to clear a field. The tool returns the same ID, editor URL and new revision. It rejects missing, deleted, sent and follow-up emails.
 - `delete_newsletter_draft` permanently deletes a draft and its prepared versions. Campaigns with delivery records are protected.
 - `delete_direct_email_draft` soft-deletes a direct email draft. Follow-ups are protected. Both deletion tools take a draft UUID as `id`, require `drafts:write`, and reject non-drafts.
 - `search_newsletters` and `search_direct_emails` search subjects and bodies. Newsletter search also matches titles. Direct email search also matches sender, recipient and CC. Both accept optional `query` and `status` filters.
@@ -76,6 +77,16 @@ Example arguments for `create_direct_email_draft`
 ```
 
 Both draft creation tools return the draft ID and an editor URL. Sign in to review the draft. Direct emails can be saved with incomplete addresses and sent from the composer when ready.
+
+To replace only the message, read the draft with `get_direct_email` and pass its `id` and `revision` to `update_direct_email_draft`. The revision is optional. Including it prevents overwriting a newer save.
+
+```json
+{
+	"id": "a3a17d27-2135-4f8c-b110-2f4afdeb175b",
+	"revision": 0,
+	"body": "Hi Alex, can we meet on Friday instead?"
+}
+```
 
 ### Connect an MCP client with OAuth
 

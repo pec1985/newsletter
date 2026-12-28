@@ -29,16 +29,41 @@ export function draftVersion(form: FormData): DraftVersion | null {
 	return { id, revision: Number(revision) };
 }
 
-export async function saveDirectDraft(id: string, draft: z.output<typeof directDraftSchema>) {
+type DirectDraft = z.output<typeof directDraftSchema>;
+
+function ccAddresses(cc: string) {
+	return cc ? cc.split(',').map((address) => address.trim()) : [];
+}
+
+export async function saveDirectDraft(id: string, draft: DirectDraft) {
 	const { recipient, senderEmail, cc, subject, body } = draft;
-	const copies = cc ? cc.split(',').map((address) => address.trim()) : [];
+	const copies = ccAddresses(cc);
 	const [saved] = await sql`insert into direct_emails
 		(id,token,status,recipient,sender,cc,subject,draft_body,links)
 		values (${id},${token()},'draft',${recipient},${senderEmail},${copies},${subject},${body},'{}')
 		on conflict (id) do update set recipient=excluded.recipient,sender=excluded.sender,
-			cc=excluded.cc,subject=excluded.subject,draft_body=excluded.draft_body
+			cc=excluded.cc,subject=excluded.subject,draft_body=excluded.draft_body,revision=direct_emails.revision+1
 		where direct_emails.follow_up_of is null and direct_emails.status='draft' and direct_emails.deleted_at is null returning id`;
 	return Boolean(saved);
+}
+
+export async function updateDirectDraft(
+	id: string,
+	draft: Partial<DirectDraft>,
+	revision?: number
+) {
+	const copies = draft.cc === undefined ? null : ccAddresses(draft.cc);
+	const [updated] = await sql<{ revision: number }[]>`update direct_emails set
+		recipient=coalesce(${draft.recipient ?? null},recipient),
+		sender=coalesce(${draft.senderEmail ?? null},sender),
+		cc=coalesce(${copies}::text[],cc),
+		subject=coalesce(${draft.subject ?? null},subject),
+		draft_body=coalesce(${draft.body ?? null},draft_body),
+		body_html=null,revision=revision+1
+		where id=${id} and status='draft' and deleted_at is null and follow_up_of is null
+		and revision=coalesce(${revision ?? null},revision)
+		returning revision`;
+	return updated;
 }
 
 export async function deleteDirectDraft(id: string) {
