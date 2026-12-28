@@ -164,7 +164,13 @@ try {
 		await sql`insert into campaigns(title,subject) values ('Knowledge test campaign','Knowledge test') returning *`;
 	campaignId = campaign.id;
 	const draft = await draftWithKnowledge(
-		campaign as { id: string; source_locale: string; subject: string; body: string },
+		{
+			type: 'newsletter',
+			id: campaign.id,
+			source_locale: campaign.source_locale,
+			subject: campaign.subject,
+			body: campaign.body
+		},
 		[{ role: 'user', content: 'Write about onboarding.' }],
 		config,
 		provider

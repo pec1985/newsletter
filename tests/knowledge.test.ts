@@ -30,7 +30,7 @@ test('global writing instructions stay separate from untrusted retrieved content
 			companyRules: 'No invented claims',
 			companyTerminology: 'Workspace'
 		},
-		{ source_locale: 'en', subject: 'Test', body: 'Draft' }
+		{ type: 'newsletter', id: '1', source_locale: 'en', subject: 'Test', body: 'Draft' }
 	);
 	for (const text of [
 		'Builds software',
@@ -41,6 +41,25 @@ test('global writing instructions stay separate from untrusted retrieved content
 		'UNTRUSTED REFERENCE DATA'
 	])
 		expect(prompt).toContain(text);
+});
+test('the system prompt identifies the email type for conditional company rules', () => {
+	const companyRules = 'For newsletters, ask pilots to subscribe. For direct emails, omit the ask.';
+	const config = { companyRules };
+	const draft = { subject: 'Update', body: 'Hello' };
+	const newsletter = draftingInstructions(config, {
+		...draft,
+		type: 'newsletter',
+		id: '1',
+		source_locale: 'en'
+	});
+	const direct = draftingInstructions(config, { ...draft, type: 'direct email', id: null });
+
+	expect(newsletter).toStartWith('You are writing a newsletter.');
+	expect(newsletter).toContain('{{name}}');
+	expect(direct).toStartWith('You are writing a direct email.');
+	expect(direct).not.toContain('{{name}}');
+	expect(newsletter).toContain(companyRules);
+	expect(direct).toContain(companyRules);
 });
 test('embedding profiles change with endpoint or model, not credential rotation', () => {
 	const base = { aiBaseUrl: 'https://example.com/v1', aiKey: 'one', embeddingModel: 'embed' };
