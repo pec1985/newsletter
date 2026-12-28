@@ -31,6 +31,10 @@ export function draftVersion(form: FormData): DraftVersion | null {
 
 type DirectDraft = z.output<typeof directDraftSchema>;
 
+export function senderEmail(sender: string | null) {
+	return sender?.match(/<([^<>]+)>$/)?.[1] ?? sender ?? '';
+}
+
 function ccAddresses(cc: string) {
 	return cc ? cc.split(',').map((address) => address.trim()) : [];
 }
@@ -50,8 +54,28 @@ export async function saveDirectDraft(id: string, draft: DirectDraft) {
 export async function updateDirectDraft(
 	id: string,
 	draft: Partial<DirectDraft>,
-	revision?: number
+	revision?: number,
+	conversationId?: string
 ) {
+	const [target] = await sql<
+		{ follow_up_of: string | null; recipient: string | null; sender: string | null }[]
+	>`select draft.follow_up_of, original.recipient, original.sender
+		from direct_emails draft
+		left join direct_emails original on original.id=draft.follow_up_of
+			and original.deleted_at is null and original.replied_at is null
+		where draft.id=${id} and draft.status='draft' and draft.deleted_at is null
+			and (draft.follow_up_of is null or original.id is not null)`;
+	if (!target || (conversationId && target.follow_up_of !== conversationId.toLowerCase())) return;
+	if (target.follow_up_of) {
+		if (
+			(draft.recipient !== undefined && draft.recipient !== target.recipient) ||
+			(draft.senderEmail !== undefined &&
+				target.sender &&
+				draft.senderEmail !== senderEmail(target.sender))
+		)
+			return { error: 'Keep the original sender and recipient for a follow-up.' };
+	}
+
 	const copies = draft.cc === undefined ? null : ccAddresses(draft.cc);
 	const [updated] = await sql<{ revision: number }[]>`update direct_emails set
 		recipient=coalesce(${draft.recipient ?? null},recipient),
@@ -59,8 +83,10 @@ export async function updateDirectDraft(
 		cc=coalesce(${copies}::text[],cc),
 		subject=coalesce(${draft.subject ?? null},subject),
 		draft_body=coalesce(${draft.body ?? null},draft_body),
-		body_html=null,revision=revision+1
-		where id=${id} and status='draft' and deleted_at is null and follow_up_of is null
+		body_html=case when follow_up_of is null then null else body_html end,
+		revision=revision+1
+		where id=${id} and status='draft' and deleted_at is null
+		and follow_up_of is not distinct from ${target.follow_up_of}::uuid
 		and revision=coalesce(${revision ?? null},revision)
 		returning revision`;
 	return updated;
