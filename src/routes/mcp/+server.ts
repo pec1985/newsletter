@@ -16,10 +16,34 @@ import { deleteNewsletterDraft } from '#lib/server/newsletter-drafts.js';
 import {
 	deleteDirectDraft,
 	directDraftFields,
-	saveDirectDraft
+	directDraftSchema,
+	saveDirectDraft,
+	updateDirectDraft
 } from '#lib/server/direct-email-drafts.js';
 import { registerEmailReadTools } from '#lib/server/mcp-email-tools.js';
 import type { RequestHandler } from './$types';
+
+const directFields = z.object({
+	senderEmail: directDraftFields.senderEmail.unwrap().optional(),
+	subject: directDraftFields.subject.unwrap().optional(),
+	body: directDraftFields.body.unwrap().optional(),
+	to: directDraftFields.recipient.unwrap().optional().describe('Primary recipient email address'),
+	recipient: directDraftFields.recipient.unwrap().optional().describe('Legacy alias for to'),
+	cc: z
+		.union([z.array(z.email().max(254)).max(49), directDraftFields.cc.unwrap()])
+		.optional()
+		.describe('CC email addresses as an array, or a comma-separated string')
+});
+
+function directDraftInput({ to, recipient, cc, ...draft }: z.output<typeof directFields>) {
+	if (to !== undefined && recipient !== undefined && to !== recipient)
+		throw new Error('Provide one primary recipient using to.');
+	return {
+		...draft,
+		recipient: to ?? recipient,
+		cc: Array.isArray(cc) ? cc.join(', ') : cc
+	};
+}
 
 export const POST: RequestHandler = async ({ request, url }) => {
 	const origin = request.headers.get('origin');
@@ -45,8 +69,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	}
 
 	const server = new McpServer({ name: 'newsletter-drafts', version: '1.0.0' });
-	function created(id: string, path: string) {
-		const draft = { id, status: 'draft', url: new URL(path, url).href };
+	function draftResult(id: string, path: string, revision?: number) {
+		const draft = { id, status: 'draft', url: new URL(path, url).href, revision };
 		return { structuredContent: draft, content: [{ type: 'text' as const, text: draft.url }] };
 	}
 	if (granted.split(' ').includes(readScope)) registerEmailReadTools(server);
@@ -64,7 +88,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			async ({ title, subject, body }) => {
 				const [campaign] = await sql`insert into campaigns(title,subject,body,status)
 			values (${title},${subject},${body},'draft') returning id`;
-				return created(campaign.id, `/campaigns/${campaign.id}`);
+				return draftResult(campaign.id, `/campaigns/${campaign.id}`);
 			}
 		);
 		server.registerTool(
@@ -72,29 +96,47 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			{
 				description:
 					'Draft a direct email with a subject, one To recipient, CC recipients, and a Markdown body for review.',
-				inputSchema: {
-					...directDraftFields,
-					to: z.string().trim().max(254).optional().describe('Primary recipient email address'),
-					recipient: directDraftFields.recipient.describe('Legacy alias for to'),
-					cc: z
-						.union([z.array(z.email().max(254)).max(49), directDraftFields.cc])
-						.optional()
-						.describe('CC email addresses as an array, or a comma-separated string')
-				}
+				inputSchema: directFields
 			},
-			async ({ to, recipient, cc, ...draft }) => {
-				if (to && recipient && to !== recipient)
+			async (input) => {
+				const id = randomUUID();
+				await saveDirectDraft(
+					id,
+					directDraftSchema.parse(directDraftInput({ ...input, to: input.to || input.recipient }))
+				);
+				return draftResult(id, `/direct-emails/${id}`);
+			}
+		);
+		server.registerTool(
+			'update_direct_email_draft',
+			{
+				description:
+					'Edit an existing standalone direct email draft by ID. Provide at least one field to replace. Omitted fields are preserved. Use the revision from get_direct_email to detect concurrent edits.',
+				inputSchema: z.strictObject({
+					id: z.uuid(),
+					revision: z.int().min(0).max(2147483647).optional(),
+					...directFields.shape
+				}),
+				annotations: { readOnlyHint: false, destructiveHint: true }
+			},
+			async ({ id, revision, ...fields }) => {
+				if (!Object.keys(fields).length)
 					return {
 						isError: true,
-						content: [{ type: 'text', text: 'Provide one primary recipient using to.' }]
+						content: [{ type: 'text', text: 'Provide at least one field to update.' }]
 					};
-				const id = randomUUID();
-				await saveDirectDraft(id, {
-					...draft,
-					recipient: to || recipient,
-					cc: Array.isArray(cc) ? cc.join(', ') : (cc ?? '')
-				});
-				return created(id, `/direct-emails/${id}`);
+				const updated = await updateDirectDraft(id, directDraftInput(fields), revision);
+				if (!updated)
+					return {
+						isError: true,
+						content: [
+							{
+								type: 'text',
+								text: 'Draft changed or unavailable. Read it again and check that it is a standalone draft.'
+							}
+						]
+					};
+				return draftResult(id, `/direct-emails/${id}`, updated.revision);
 			}
 		);
 		const deletion = {

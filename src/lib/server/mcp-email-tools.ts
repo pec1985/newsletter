@@ -181,13 +181,13 @@ export function registerEmailReadTools(server: McpServer) {
 		'get_direct_email',
 		{
 			description:
-				'Read a direct email by ID. body is original Markdown and body_html is the saved send preview. Older emails may lack either or both.',
+				'Read a direct email by ID. body is original Markdown and body_html is the saved send preview. Older emails may lack either or both. For draft edits, pass revision to update_direct_email_draft.',
 			inputSchema: byId,
 			annotations: readOnly
 		},
 		async ({ id }) => {
 			const [row] =
-				await sql`select ${direct},draft_body as body,body_html from direct_emails where id=${id} and deleted_at is null`;
+				await sql`select ${direct},revision,draft_body as body,body_html from direct_emails where id=${id} and deleted_at is null`;
 			if (row)
 				row.follow_ups =
 					await sql`select ${direct} from direct_emails where follow_up_of=${row.conversation_id} and deleted_at is null order by created_at`;
